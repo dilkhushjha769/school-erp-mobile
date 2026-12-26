@@ -2,7 +2,6 @@
 // With no .env values the app runs as an offline demo.
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
-import { File } from 'expo-file-system';
 
 const API = process.env.EXPO_PUBLIC_API_URL;
 const SUPABASE = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -53,14 +52,35 @@ export async function signOut() {
   onSignedOut();
 }
 
+const json = (text) => { try { return JSON.parse(text); } catch { return null; } };
+
+async function get(method, url, headers) {
+  const r = await fetch(url, { method, headers });
+  return { status: r.status, data: json(await r.text()) };
+}
+
+// Uploads use XMLHttpRequest: React Native streams a picked file from its uri natively.
+// Expo's fetch reads it in JavaScript first, which Expo Go can refuse ("Missing 'READ' permission").
+const send = (method, url, headers, body) => new Promise((resolve, reject) => {
+  const x = new XMLHttpRequest();
+  x.open(method, url);
+  Object.entries(headers).forEach(([k, v]) => x.setRequestHeader(k, v));
+  x.timeout = 60000;
+  x.onload = () => resolve({ status: x.status, data: json(x.responseText) });
+  x.onerror = () => reject(new Error('Cannot reach the school server'));
+  x.ontimeout = () => reject(new Error('Upload took too long. Try again.'));
+  x.send(body);
+});
+
 async function call(path, { method = 'GET', body } = {}) {
   if (!session || Date.now() > session.until) {
     if (!(await refresh())) throw new Error('Please sign in again');
   }
-  const r = await fetch(`${API}${path}`, { method, body, headers: { authorization: `Bearer ${session.token}` } });
+  const headers = { authorization: `Bearer ${session.token}` };
+  const r = body ? await send(method, `${API}${path}`, headers, body) : await get(method, `${API}${path}`, headers);
   if (r.status === 401) await signOut();
-  const data = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(data?.error ?? `Something went wrong (${r.status})`);
+  const { data } = r;
+  if (r.status < 200 || r.status >= 300) throw new Error(data?.error ?? `Something went wrong (${r.status})`);
   // A successful GET without data means this address is not the school API.
   if (method === 'GET' && !data) throw new Error('Wrong server address. Check EXPO_PUBLIC_API_URL.');
   return data;
@@ -72,7 +92,7 @@ async function form(fields, file) {
   if (file) {
     f.append('name', file.name);
     if (web) f.append('file', await (await fetch(file.uri)).blob(), file.name);
-    else f.append('file', new File(file.uri));
+    else f.append('file', { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' });
   }
   return f;
 }
