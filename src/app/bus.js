@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { View, Pressable, Linking } from 'react-native';
-import Svg, { Path, Polyline, Circle, Rect } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, T, st } from '../ui/kit';
 import { C } from '../ui/theme';
 import { stops, bus } from '../data';
+import Map3D from '../ui/Map3D';
 
-// Illustrated route. Swap for react-native-maps and live GPS when the backend is ready.
+// Real 3D map; the bus movement is simulated until a driver app sends GPS.
 export default function Bus() {
   const [p, setP] = useState(0.35); // position along the route, 0 to stops.length - 1
   useEffect(() => {
@@ -15,22 +15,15 @@ export default function Bus() {
   }, []);
   const i = Math.min(Math.floor(p), stops.length - 2);
   const a = stops[i], b = stops[i + 1], t = p - i;
-  const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
-  const line = stops.map((s) => `${s.x},${s.y}`).join(' ');
+  const position = { lng: a.lng + (b.lng - a.lng) * t, lat: a.lat + (b.lat - a.lat) * t };
 
   return (
     <Screen title="Bus tracking" back>
       <Card style={{ padding: 0, overflow: 'hidden' }}>
-        <Svg width="100%" height={270} viewBox="0 0 330 270">
-          <Rect width={330} height={270} fill="#E8ECF6" />
-          <Path d="M0 100H330 M0 195H330 M75 0V270 M165 0V270 M255 0V270" stroke="#fff" strokeWidth={9} />
-          <Polyline points={line} stroke={C.primary} strokeWidth={5} fill="none" strokeLinejoin="round" strokeLinecap="round" />
-          {stops.map((s, n) => <Circle key={s.name} cx={s.x} cy={s.y} r={7} fill={n === stops.length - 1 ? C.ink : '#fff'} stroke={C.primary} strokeWidth={3} />)}
-          <Circle cx={x} cy={y} r={16} fill={C.bus} stroke={C.ink} strokeWidth={3} />
-          <Rect x={x - 7} y={y - 6} width={14} height={11} rx={2} fill={C.ink} />
-          <Rect x={x - 5} y={y - 4} width={10} height={4} fill={C.bus} />
-        </Svg>
+        <Map3D stops={stops} position={position} />
       </Card>
+
+      <T s={12} c={C.mute}>Demo movement, not live GPS</T>
 
       <Card style={st.row}>
         <View style={{ flex: 1 }}>

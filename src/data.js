@@ -54,11 +54,12 @@ export const events = [
   { date: 28, title: 'Winter break begins', type: 'Holiday' },
 ];
 
+// Sample coordinates (Ludhiana). Replace with your school's real stops.
 export const stops = [
-  { name: 'School', time: '13:45', x: 40, y: 220 },
-  { name: 'Clock Tower', time: '14:00', x: 110, y: 150 },
-  { name: 'Model Town', time: '14:12', x: 210, y: 160 },
-  { name: 'Your stop', time: '14:20', x: 290, y: 60 },
+  { name: 'School', time: '13:45', lat: 30.901, lng: 75.8573 },
+  { name: 'Clock Tower', time: '14:00', lat: 30.9127, lng: 75.8537 },
+  { name: 'Model Town', time: '14:12', lat: 30.8865, lng: 75.8415 },
+  { name: 'Your stop', time: '14:20', lat: 30.877, lng: 75.836 },
 ];
 export const bus = { number: 'PB 10 AB 1234', driver: 'Harjit Singh', phone: '+910000000000' };
 

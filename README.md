@@ -16,7 +16,7 @@ Scan the QR code with Expo Go (it must support this project's Expo SDK 58), or p
 - Timetable, attendance, marks, events, bus and the assignment list are still sample data
 - NOW in data.js is a fixed demo time; use the real clock
 - Month.js is set to December 2026; make it follow the date
-- Bus screen is an illustration; connect react-native-maps and live GPS
+- Bus screen: real 3D map, but movement is simulated, the route is straight lines and stop coordinates are samples (`src/data.js`)
 - Teacher and admin screens
 - Fees: online payment is demo-only and hidden with a real backend; connect a payment gateway and verify payments on the server
 

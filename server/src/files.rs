@@ -46,18 +46,24 @@ impl Form {
 
 impl App {
     fn storage(&self, method: reqwest::Method, tail: &str) -> reqwest::RequestBuilder {
-        self.http.request(method, format!("{}/storage/v1/object/{tail}", self.supabase_url))
-            .bearer_auth(&self.secret_key)
-            .header("apikey", &self.secret_key)
+        let request = self.http.request(method, format!("{}/storage/v1/object/{tail}", self.supabase_url))
+            .header("apikey", &self.secret_key);
+        // New `sb_secret_` keys are not JWTs and go in `apikey` only; legacy service_role keys also need Authorization.
+        if self.secret_key.starts_with("sb_") { request } else { request.bearer_auth(&self.secret_key) }
     }
 
     pub async fn put(&self, student: Uuid, folder: &str, form: &mut Form) -> Result<Option<Stored>> {
         let Some((up, filename)) = form.file.take() else { return Ok(None) };
         // The storage path is built by the server, so a file name cannot escape the folder.
         let path = format!("{student}/{folder}/{}.{}", Uuid::new_v4(), up.ext);
-        self.storage(reqwest::Method::POST, &format!("{BUCKET}/{path}"))
+        let sent = self.storage(reqwest::Method::POST, &format!("{BUCKET}/{path}"))
             .header("content-type", up.mime).body(up.bytes)
-            .send().await?.error_for_status()?;
+            .send().await?;
+        if !sent.status().is_success() {
+            // Log Supabase's reason; the student gets a short message.
+            tracing::error!("storage upload failed: {} {}", sent.status(), sent.text().await.unwrap_or_default());
+            return Err(ApiError(axum::http::StatusCode::BAD_GATEWAY, "File storage failed. Tell the school office."));
+        }
         let name = form.fields.get("name").cloned().unwrap_or(filename).chars().take(120).collect();
         Ok(Some(Stored { path, name }))
     }

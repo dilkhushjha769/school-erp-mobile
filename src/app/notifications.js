@@ -5,14 +5,11 @@ import { router } from 'expo-router';
 import { Screen, Card, T, Chips, Section, st } from '../ui/kit';
 import { C } from '../ui/theme';
 import { Appear } from '../ui/motion';
+import Icon from '../ui/Icon';
 import Art from '../ui/Art';
 import { useStore } from '../store';
 
-// One colour and icon per type, so students know what it is before reading.
-const look = {
-  fee: ['wallet', C.warn, '#FFF0D6'], work: ['cloud-upload', C.primary, C.soft], doc: ['folder-open', '#7A45C4', '#F0E8FB'],
-  event: ['trophy', '#C23A78', '#FBE7F0'], leave: ['airplane', C.good, '#DFF4EC'], help: ['chatbubbles', '#0E7C99', '#DCF2F7'],
-};
+const look = { fee: 'fees', work: 'work', doc: 'documents', event: 'calendar', leave: 'leave', help: 'help' };
 
 export default function Notifications() {
   const { notices, readNotice, readAll, reload } = useStore();
@@ -32,20 +29,19 @@ export default function Notifications() {
         <View key={title} style={{ gap: 10 }}>
           <Section title={title} />
           {items.map((n, i) => {
-            const [icon, color, tint] = look[n.type];
             return (
               <Appear key={n.id} delay={i * 40}>
                 <Card style={[st.row, { padding: 12 }]} onPress={() => open(n)}>
-                  <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}>
-                    <Ionicons name={icon} size={24} color={color} />
+                  <View style={{ width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon name={look[n.type]} size={30} />
                     {!n.read && <View accessibilityLabel="New" style={{ position: 'absolute', top: -3, right: -3, width: 12, height: 12, borderRadius: 6, backgroundColor: C.bad, borderWidth: 2, borderColor: C.card }} />}
                   </View>
                   <View style={{ flex: 1 }}>
                     <T s={14} w={n.read ? 'r' : 'm'}>{n.title}</T>
                     <T s={11} c={C.mute}>{n.time}</T>
                   </View>
-                  <View style={{ borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: tint }}>
-                    <T s={12} w="m" c={color}>{n.action}</T>
+                  <View style={{ borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: C.soft }}>
+                    <T s={12} w="m" c={C.primary}>{n.action}</T>
                   </View>
                 </Card>
               </Appear>

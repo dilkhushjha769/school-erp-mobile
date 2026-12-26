@@ -2,18 +2,19 @@ import { View, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Screen, Card, T, Section, Badge, st } from '../../ui/kit';
-import { C, SUBJECTS, FEATURES } from '../../ui/theme';
+import { C, SUBJECTS } from '../../ui/theme';
 import { NOW, timetable, attendance } from '../../data';
+import Icon from '../../ui/Icon';
 import { useStore } from '../../store';
 
 const initials = (name) => name.split(' ').map((w) => w[0]).join('').slice(0, 2);
 const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
-// [label, screen title in FEATURES, route]
+// [two-line label, icon, route]
 const links = [
-  ['Attendance', 'Attendance', '/attendance'], ['Assignments', 'Assignments', '/assignments'],
-  ['Marks', 'Marks', '/marks'], ['Calendar', 'Academic calendar', '/calendar'],
-  ['Fees', 'Fees', '/fees'], ['Documents', 'Documents', '/documents'],
-  ['Leave', 'Leave', '/leave'], ['Help', 'Help', '/help'],
+  ['My\nattendance', 'attendance', '/attendance'], ['Submit\nwork', 'work', '/assignments'],
+  ['Exam\nmarks', 'marks', '/marks'], ['School\ncalendar', 'calendar', '/calendar'],
+  ['Pay\nfees', 'fees', '/fees'], ['My\ndocuments', 'documents', '/documents'],
+  ['Apply\nleave', 'leave', '/leave'], ['Get\nhelp', 'help', '/help'],
 ];
 
 export default function Home() {
@@ -73,15 +74,12 @@ export default function Home() {
       </Card>
 
       <View style={s.grid}>
-        {links.map(([label, feature, href]) => {
-          const f = FEATURES[feature];
-          return (
-            <Pressable key={label} accessibilityRole="button" style={({ pressed }) => [s.tile, pressed && { transform: [{ scale: 0.92 }] }]} onPress={() => router.push(href)}>
-              <View style={[s.tileIcon, { backgroundColor: f.tint }]}><Ionicons name={f.icon} size={26} color={f.color} /></View>
-              <T s={11} w="m" c={f.color}>{label}</T>
-            </Pressable>
-          );
-        })}
+        {links.map(([label, icon, href]) => (
+          <Pressable key={href} accessibilityRole="button" style={({ pressed }) => [s.tile, pressed && { opacity: 0.5 }]} onPress={() => router.push(href)}>
+            <Icon name={icon} size={34} />
+            <T s={12} style={{ textAlign: 'center', lineHeight: 17 }}>{label}</T>
+          </Pressable>
+        ))}
       </View>
 
       <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -118,7 +116,6 @@ const s = StyleSheet.create({
   count: { position: 'absolute', top: 4, right: 4, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center' },
   pill: { backgroundColor: C.bus, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5 },
   rail: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 16, marginBottom: 10 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
-  tile: { alignItems: 'center', gap: 6, width: '24%' },
-  tileIcon: { width: 60, height: 60, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14, paddingVertical: 6 },
+  tile: { alignItems: 'center', gap: 8, width: '24%', minHeight: 80 },
 });

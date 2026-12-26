@@ -1,8 +1,9 @@
-import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, KeyboardAvoidingView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { C, F, SUBJECTS, FEATURES } from './theme';
+import { C, F, SUBJECTS } from './theme';
+import Icon, { FEATURES } from './Icon';
 import { Appear } from './motion';
 
 export const T = ({ style, s = 15, w = 'r', c = C.ink, ...p }) => (
@@ -12,7 +13,8 @@ export const T = ({ style, s = 15, w = 'r', c = C.ink, ...p }) => (
 export function Screen({ title, back, right, children }) {
   return (
     <SafeAreaView style={st.screen} edges={['top']}>
-      <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+      <ScrollView nestedScrollEnabled contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
         {title && (
           <View style={st.header}>
             {back && (
@@ -20,17 +22,14 @@ export function Screen({ title, back, right, children }) {
                 <Ionicons name="chevron-back" size={22} color={C.ink} />
               </Pressable>
             )}
-            {FEATURES[title] && (
-              <View style={[st.back, { backgroundColor: FEATURES[title].tint }]}>
-                <Ionicons name={FEATURES[title].icon} size={22} color={FEATURES[title].color} />
-              </View>
-            )}
+            {FEATURES[title] && <Icon name={FEATURES[title]} size={30} />}
             <T s={FEATURES[title] ? 20 : 24} w="b" style={{ flex: 1 }} numberOfLines={1} adjustsFontSizeToFit>{title}</T>
             {right}
           </View>
         )}
         <Appear style={{ gap: 12 }}>{children}</Appear>
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

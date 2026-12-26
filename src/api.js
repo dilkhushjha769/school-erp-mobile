@@ -60,7 +60,9 @@ async function call(path, { method = 'GET', body } = {}) {
   const r = await fetch(`${API}${path}`, { method, body, headers: { authorization: `Bearer ${session.token}` } });
   if (r.status === 401) await signOut();
   const data = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(data?.error ?? 'Something went wrong. Please try again.');
+  if (!r.ok) throw new Error(data?.error ?? `Something went wrong (${r.status})`);
+  // A successful GET without data means this address is not the school API.
+  if (method === 'GET' && !data) throw new Error('Wrong server address. Check EXPO_PUBLIC_API_URL.');
   return data;
 }
 
