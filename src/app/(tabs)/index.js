@@ -2,20 +2,22 @@ import { View, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Screen, Card, T, Section, Badge, st } from '../../ui/kit';
-import { C, SUBJECTS } from '../../ui/theme';
-import { NOW, student, timetable, attendance } from '../../data';
+import { C, SUBJECTS, FEATURES } from '../../ui/theme';
+import { NOW, timetable, attendance } from '../../data';
 import { useStore } from '../../store';
 
+const initials = (name) => name.split(' ').map((w) => w[0]).join('').slice(0, 2);
 const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+// [label, screen title in FEATURES, route]
 const links = [
-  ['Attendance', 'calendar-clear', '/attendance'], ['Assignments', 'document-text', '/assignments'],
-  ['Marks', 'ribbon', '/marks'], ['Calendar', 'calendar', '/calendar'],
-  ['Fees', 'wallet', '/fees'], ['Documents', 'folder-open', '/documents'],
-  ['Leave', 'airplane', '/leave'], ['Help', 'chatbubbles', '/help'],
+  ['Attendance', 'Attendance', '/attendance'], ['Assignments', 'Assignments', '/assignments'],
+  ['Marks', 'Marks', '/marks'], ['Calendar', 'Academic calendar', '/calendar'],
+  ['Fees', 'Fees', '/fees'], ['Documents', 'Documents', '/documents'],
+  ['Leave', 'Leave', '/leave'], ['Help', 'Help', '/help'],
 ];
 
 export default function Home() {
-  const { assignments, notices } = useStore();
+  const { assignments, notices, profile: student } = useStore();
   const unread = notices.filter((n) => !n.read).length;
   const today = timetable[NOW.day];
   const now = today.find((p) => NOW.minutes >= mins(p.start) && NOW.minutes < mins(p.end));
@@ -36,7 +38,7 @@ export default function Home() {
           {unread > 0 && <View style={s.count}><T s={10} w="b" c="#fff">{unread}</T></View>}
         </Pressable>
         <Pressable accessibilityLabel="Open profile" onPress={() => router.push('/profile')} style={s.avatar}>
-          <T w="b" c="#fff">AS</T>
+          <T w="b" c="#fff">{initials(student.name)}</T>
         </Pressable>
       </View>
 
@@ -71,12 +73,15 @@ export default function Home() {
       </Card>
 
       <View style={s.grid}>
-        {links.map(([label, icon, href]) => (
-          <Pressable key={label} style={s.tile} onPress={() => router.push(href)}>
-            <View style={s.tileIcon}><Ionicons name={icon} size={24} color={C.primary} /></View>
-            <T s={11} w="m">{label}</T>
-          </Pressable>
-        ))}
+        {links.map(([label, feature, href]) => {
+          const f = FEATURES[feature];
+          return (
+            <Pressable key={label} accessibilityRole="button" style={({ pressed }) => [s.tile, pressed && { transform: [{ scale: 0.92 }] }]} onPress={() => router.push(href)}>
+              <View style={[s.tileIcon, { backgroundColor: f.tint }]}><Ionicons name={f.icon} size={26} color={f.color} /></View>
+              <T s={11} w="m" c={f.color}>{label}</T>
+            </Pressable>
+          );
+        })}
       </View>
 
       <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -115,5 +120,5 @@ const s = StyleSheet.create({
   rail: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 16, marginBottom: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
   tile: { alignItems: 'center', gap: 6, width: '24%' },
-  tileIcon: { width: 60, height: 60, borderRadius: 20, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
+  tileIcon: { width: 60, height: 60, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,64 +1,148 @@
-// Shared state so ticking a task on one screen updates the others.
-import { createContext, useCallback, useContext, useState } from 'react';
+// Shared state. Demo mode keeps it in memory; live mode saves through the Rust API and reloads.
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, View } from 'react-native';
+import * as data from './data';
+import { api, live, onSignOut, restore, signOut } from './api';
 import { Success } from './ui/motion';
-import { todos as t, assignments as a, fees as f, leaves as l, tickets as h, notices as n } from './data';
+import { say } from './ui/pick';
+import { C } from './ui/theme';
+import { T, Button } from './ui/kit';
+import Login from './ui/Login';
 
 const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);
 
+const today = () => new Date().toDateString();
+const shortDate = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+
+// Server rows -> the shapes the screens use.
+const fromServer = (s) => ({
+  profile: s.profile,
+  fees: s.fees,
+  docs: s.docs,
+  leaves: s.leaves.map((l) => ({ ...l, label: l.from_date === l.to_date ? shortDate(l.from_date) : `${shortDate(l.from_date)} to ${shortDate(l.to_date)}` })),
+  tickets: s.tickets,
+  notices: s.notices.map((n) => ({ ...n, time: new Date(n.created_at).toDateString() === today() ? 'Today' : shortDate(n.created_at) })),
+  assignments: data.assignments.map((a) => {
+    const w = s.submissions[a.id];
+    return { ...a, done: !!w, file: w ?? undefined, grade: w?.grade ?? undefined };
+  }),
+});
+
+const demo = () => ({
+  profile: data.student, fees: data.fees, docs: {}, leaves: data.leaves,
+  tickets: data.tickets, notices: data.notices, assignments: data.assignments,
+});
+const empty = () => ({ profile: null, fees: [], docs: {}, leaves: [], tickets: [], notices: [], assignments: [] });
+
 export function Store({ children }) {
-  const [todos, setTodos] = useState(t);
-  const [assignments, setAssignments] = useState(a);
-  const [fees, setFees] = useState(f);
-  const [docs, setDocs] = useState({}); // keyed by document type
-  const [leaves, setLeaves] = useState(l);
-  const [tickets, setTickets] = useState(h);
-  const [notices, setNotices] = useState(n);
+  const [todos, setTodos] = useState(data.todos);
+  const [school, setSchool] = useState(live ? empty : demo);
+  const [auth, setAuth] = useState(live ? 'checking' : 'in');
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
   const [success, setSuccess] = useState(null);
   const closeSuccess = useCallback(() => setSuccess(null), []);
+  const version = useRef(0); // ignore answers that arrive after sign out
+
+  const reload = useCallback(async () => {
+    if (!live) return;
+    const v = version.current;
+    try {
+      const next = fromServer(await api.state());
+      if (v === version.current) { setSchool(next); setError(null); }
+    } catch (e) {
+      if (v === version.current) setError(e.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!live) return;
+    onSignOut(() => { version.current += 1; setSchool(empty()); setError(null); setSuccess(null); setAuth('out'); });
+    restore().then((ok) => { setAuth(ok ? 'in' : 'out'); if (ok) reload(); })
+      .catch(() => { setAuth('in'); setError('No internet connection'); });
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && reload());
+    return () => sub.remove();
+  }, [reload]);
+
   const celebrate = (title, note) => setSuccess({ title, note });
+
+  // Demo: change memory. Live: call the API, then reload what the server saved.
+  // Resolves false on failure so screens keep what the student typed.
+  const act = async (local, remote, done, demoNote = 'Saved on this phone (demo)', liveNote = 'Sent to school') => {
+    if (live) {
+      setBusy(true);
+      try { await remote(); await reload(); }
+      catch (e) { say('Not sent', e.message); return false; }
+      finally { setBusy(false); }
+    } else local();
+    if (done) celebrate(done, live ? liveNote : demoNote);
+    return true;
+  };
+
+  const set = (key, fn) => setSchool((s) => ({ ...s, [key]: fn(s[key]) }));
+  const patch = (key, id, change) => set(key, (l) => l.map((x) => (x.id === id ? { ...x, ...change } : x)));
   const notify = (type, title, href) =>
-    setNotices((list) => [{ id: `n${Date.now()}`, type, title, href, action: 'View', time: 'Now', read: false }, ...list]);
-  const patch = (set, id, change) => set((l) => l.map((x) => (x.id === id ? { ...x, ...change } : x)));
+    set('notices', (l) => [{ id: `n${Date.now()}`, type, title, href, action: 'View', time: 'Now', read: false }, ...l]);
+
+  const actions = {
+    toggleTodo: (id) => setTodos((l) => l.map((x) => (x.id === id ? { ...x, done: !x.done } : x))),
+    addTodo: (text) => setTodos((l) => [{ id: String(Date.now()), text, done: false }, ...l]),
+    submitAssignment: (id, file) => act(() => {
+      patch('assignments', id, { done: true, file });
+      notify('work', `${school.assignments.find((x) => x.id === id).title} added`, `/assignments?focus=${id}`);
+    }, () => api.submitWork(id, file), 'Work added'),
+    undoAssignment: (id) => act(() => patch('assignments', id, { done: false, file: undefined }), () => api.undoWork(id)),
+    // Demo only: a real payment must be confirmed by a gateway on the server.
+    payDemo: (id, method) => {
+      if (live) return;
+      patch('fees', id, { status: 'Paid', date: `Demo, ${method}` });
+      notify('fee', 'Demo payment marked paid', `/fees?focus=${id}`);
+      celebrate('Payment successful', 'Demo only, no money moved');
+    },
+    addReceipt: (id, file) => act(() => {
+      patch('fees', id, { status: 'Checking', receipt: file });
+      notify('fee', 'Fee receipt added', `/fees?focus=${id}`);
+    }, () => api.addReceipt(id, file), 'Receipt added'),
+    saveDoc: (key, file) => act(() => set('docs', (d) => ({ ...d, [key]: file })), () => api.saveDoc(key, file), 'Document added'),
+    removeDoc: (key) => act(() => set('docs', ({ [key]: _, ...rest }) => rest), () => api.removeDoc(key)),
+    addLeave: (leave) => act(() => {
+      const id = `l${Date.now()}`;
+      set('leaves', (l) => [{ ...leave, id, status: 'Waiting' }, ...l]);
+      notify('leave', 'Leave request added', `/leave?focus=${id}`);
+    }, () => api.addLeave({ ...leave, from: `2026-12-${String(leave.from).padStart(2, '0')}`, to: `2026-12-${String(leave.to).padStart(2, '0')}` }), 'Request added'),
+    addTicket: (ticket) => act(() => {
+      const id = `h${Date.now()}`;
+      set('tickets', (l) => [{ ...ticket, id, status: 'Sent' }, ...l]);
+      notify('help', `${ticket.kind} added`, `/help?focus=${id}`);
+    }, () => api.addTicket(ticket), `${ticket.kind} added`),
+    readNotice: (id) => { patch('notices', id, { read: true }); if (live) api.readNotice(id).catch(() => {}); },
+    readAll: () => { set('notices', (l) => l.map((x) => ({ ...x, read: true }))); if (live) api.readAll().catch(() => {}); },
+    signedIn: () => { setAuth('in'); reload(); },
+    reload,
+  };
+
+  const loading = auth === 'checking' || (auth === 'in' && !school.profile);
   return (
-    <Ctx.Provider value={{
-      todos, assignments, fees, docs, leaves, tickets, notices,
-      toggleTodo: (id) => setTodos((l) => l.map((x) => (x.id === id ? { ...x, done: !x.done } : x))),
-      addTodo: (text) => setTodos((l) => [{ id: String(Date.now()), text, done: false }, ...l]),
-      // Replace these with API calls (upload the file, then save the record) so teachers can see them.
-      submitAssignment: (id, file) => {
-        patch(setAssignments, id, { done: true, file });
-        notify('work', `${assignments.find((x) => x.id === id).title} added`, `/assignments?focus=${id}`);
-        celebrate('Work added', 'Saved on this phone (demo)');
-      },
-      undoAssignment: (id) => patch(setAssignments, id, { done: false, file: undefined }),
-      updateFee: (id, change) => {
-        patch(setFees, id, change);
-        const paid = change.status === 'Paid';
-        notify('fee', paid ? 'Demo payment marked paid' : 'Fee receipt added', `/fees?focus=${id}`);
-        celebrate(paid ? 'Payment successful' : 'Receipt added', paid ? 'Demo only, no money moved' : 'Saved on this phone (demo)');
-      },
-      saveDoc: (key, file) => {
-        setDocs((d) => ({ ...d, [key]: file }));
-        celebrate('Document added', 'Saved on this phone (demo)');
-      },
-      removeDoc: (key) => setDocs(({ [key]: _, ...rest }) => rest),
-      addLeave: (leave) => {
-        const id = `l${Date.now()}`;
-        setLeaves((list) => [{ ...leave, id, status: 'Waiting' }, ...list]);
-        notify('leave', 'Leave request added', `/leave?focus=${id}`);
-        celebrate('Request added', 'Saved on this phone (demo)');
-      },
-      addTicket: (ticket) => {
-        const id = `h${Date.now()}`;
-        setTickets((list) => [{ ...ticket, id, status: 'Sent' }, ...list]);
-        notify('help', `${ticket.kind} added`, `/help?focus=${id}`);
-        celebrate(`${ticket.kind} added`, 'Saved on this phone (demo)');
-      },
-      readNotice: (id) => patch(setNotices, id, { read: true }),
-      readAll: () => setNotices((list) => list.map((x) => ({ ...x, read: true }))),
-    }}>
-      {children}
+    <Ctx.Provider value={{ todos, ...school, ...actions }}>
+      {auth === 'out' ? <Login /> : loading ? (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 32, backgroundColor: C.bg }}>
+          {error ? (
+            <>
+              <T w="m" style={{ textAlign: 'center' }}>{error}</T>
+              <View style={{ alignSelf: 'stretch', gap: 10 }}>
+                <Button title="Try again" onPress={() => { setError(null); reload(); }} />
+                <Button title="Sign out" onPress={signOut} />
+              </View>
+            </>
+          ) : <ActivityIndicator size="large" color={C.primary} />}
+        </View>
+      ) : children}
+      {busy && (
+        <View accessibilityLabel="Sending" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.8)' }}>
+          <ActivityIndicator size="large" color={C.primary} />
+        </View>
+      )}
       {success && <Success {...success} onDone={closeSuccess} />}
     </Ctx.Provider>
   );

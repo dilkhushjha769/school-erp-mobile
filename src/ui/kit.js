@@ -2,7 +2,7 @@ import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { C, F, SUBJECTS } from './theme';
+import { C, F, SUBJECTS, FEATURES } from './theme';
 import { Appear } from './motion';
 
 export const T = ({ style, s = 15, w = 'r', c = C.ink, ...p }) => (
@@ -20,7 +20,12 @@ export function Screen({ title, back, right, children }) {
                 <Ionicons name="chevron-back" size={22} color={C.ink} />
               </Pressable>
             )}
-            <T s={24} w="b" style={{ flex: 1 }}>{title}</T>
+            {FEATURES[title] && (
+              <View style={[st.back, { backgroundColor: FEATURES[title].tint }]}>
+                <Ionicons name={FEATURES[title].icon} size={22} color={FEATURES[title].color} />
+              </View>
+            )}
+            <T s={FEATURES[title] ? 20 : 24} w="b" style={{ flex: 1 }} numberOfLines={1} adjustsFontSizeToFit>{title}</T>
             {right}
           </View>
         )}

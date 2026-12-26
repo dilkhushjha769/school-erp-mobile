@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -15,7 +15,8 @@ const look = {
 };
 
 export default function Notifications() {
-  const { notices, readNotice, readAll } = useStore();
+  const { notices, readNotice, readAll, reload } = useStore();
+  useEffect(() => { reload(); }, [reload]);
   const [tab, setTab] = useState('All');
   const unread = notices.filter((n) => !n.read).length;
   const list = tab === 'New' ? notices.filter((n) => !n.read) : notices;

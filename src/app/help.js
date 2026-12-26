@@ -21,8 +21,8 @@ export default function Help() {
   const complaint = kind === 'Complaint';
   // Feedback needs only a face; a complaint needs a few words.
   const ready = topic && (complaint ? text.trim() : mood);
-  const send = () => {
-    addTicket({ kind, topic, mood: complaint ? null : mood, text: text.trim(), file });
+  const send = async () => {
+    if (!(await addTicket({ kind, topic, mood: complaint ? null : mood, text: text.trim(), file }))) return;
     setTopic(null); setMood(null); setText(''); setFile(null);
   };
 

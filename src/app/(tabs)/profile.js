@@ -1,20 +1,21 @@
 import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, Card, T, st } from '../../ui/kit';
+import { Screen, Card, T, Button, st } from '../../ui/kit';
 import { C } from '../../ui/theme';
-import { student } from '../../data';
-
-const rows = [
-  ['id-card', 'Admission no.', student.adm], ['people', 'Parent', student.parent],
-  ['call', 'Phone', student.phone], ['water', 'Blood group', student.blood], ['bus', 'Bus', student.route],
-];
+import { live, signOut } from '../../api';
+import { useStore } from '../../store';
 
 export default function Profile() {
+  const { profile: student } = useStore();
+  const rows = [
+    ['id-card', 'Admission no.', student.adm], ['people', 'Parent', student.parent],
+    ['call', 'Phone', student.phone], ['water', 'Blood group', student.blood], ['bus', 'Bus', student.route],
+  ];
   return (
     <Screen title="Profile">
       <Card style={{ alignItems: 'center', backgroundColor: C.ink, paddingVertical: 24, gap: 6 }}>
         <View style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: C.bus, alignItems: 'center', justifyContent: 'center' }}>
-          <T s={26} w="b">AS</T>
+          <T s={26} w="b">{student.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}</T>
         </View>
         <T s={20} w="b" c="#fff">{student.name}</T>
         <T s={13} c="#C5CAE8">{`${student.cls}, roll ${student.roll}`}</T>
@@ -28,6 +29,7 @@ export default function Profile() {
           </View>
         ))}
       </Card>
+      {live && <Button icon="log-out-outline" title="Sign out" onPress={signOut} />}
     </Screen>
   );
 }

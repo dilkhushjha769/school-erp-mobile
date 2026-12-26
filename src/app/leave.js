@@ -31,8 +31,8 @@ export default function Leave() {
     setFrom(d); setTo(d);
   };
   const count = from ? Array.from({ length: to - from + 1 }, (_, i) => from + i).filter(schoolDay).length : 0;
-  const send = () => {
-    addLeave({ reason, from, to, file });
+  const send = async () => {
+    if (!(await addLeave({ reason, from, to, file }))) return;
     setReason(null); setFrom(null); setTo(null); setFile(null);
   };
 
@@ -40,7 +40,7 @@ export default function Leave() {
         <Card key={l.id} style={[st.row, l.id === focus && focused]}>
           <View style={{ flex: 1 }}>
             <T w="m">{l.reason}</T>
-            <T s={12} c={C.mute}>{range(l.from, l.to)}</T>
+            <T s={12} c={C.mute}>{l.label ?? range(l.from, l.to)}</T>
           </View>
           <Status value={l.status} />
         </Card>

@@ -1,0 +1,91 @@
+// Talks to Supabase (sign in) and the Rust API (everything else).
+// With no .env values the app runs as an offline demo.
+import { Platform } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import { File } from 'expo-file-system';
+
+const API = process.env.EXPO_PUBLIC_API_URL;
+const SUPABASE = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY; // publishable key, safe to ship
+export const live = !!(API && SUPABASE && KEY);
+
+const web = Platform.OS === 'web';
+const vault = {
+  get: async () => (web ? globalThis.localStorage?.getItem('session') : SecureStore.getItemAsync('session')),
+  set: async (v) => (web ? globalThis.localStorage?.setItem('session', v) : SecureStore.setItemAsync('session', v)),
+  clear: async () => (web ? globalThis.localStorage?.removeItem('session') : SecureStore.deleteItemAsync('session')),
+};
+
+let session = null;
+let onSignedOut = () => {};
+export const onSignOut = (fn) => { onSignedOut = fn; };
+
+async function grant(type, body) {
+  const r = await fetch(`${SUPABASE}/auth/v1/token?grant_type=${type}`, {
+    method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  if (!r.ok) {
+    const error = new Error(type === 'password' ? 'Wrong email or password' : 'Please sign in again');
+    error.status = r.status;
+    throw error;
+  }
+  const d = await r.json();
+  session = { token: d.access_token, until: Date.now() + (d.expires_in - 60) * 1000 };
+  await vault.set(d.refresh_token);
+}
+
+let refreshing = null; // one refresh at a time: the refresh token is single use
+const refresh = () => (refreshing ??= (async () => {
+  const token = await vault.get();
+  if (!token) return false;
+  try { await grant('refresh_token', { refresh_token: token }); return true; }
+  catch (e) {
+    if (e.status >= 400 && e.status < 500) { await signOut(); return false; }
+    throw e; // offline or server trouble: stay signed in
+  }
+})().finally(() => { refreshing = null; }));
+
+export const restore = () => refresh();
+export const signIn = (email, password) => grant('password', { email, password });
+export async function signOut() {
+  session = null;
+  await vault.clear();
+  onSignedOut();
+}
+
+async function call(path, { method = 'GET', body } = {}) {
+  if (!session || Date.now() > session.until) {
+    if (!(await refresh())) throw new Error('Please sign in again');
+  }
+  const r = await fetch(`${API}${path}`, { method, body, headers: { authorization: `Bearer ${session.token}` } });
+  if (r.status === 401) await signOut();
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(data?.error ?? 'Something went wrong. Please try again.');
+  return data;
+}
+
+async function form(fields, file) {
+  const f = new FormData();
+  Object.entries(fields).forEach(([k, v]) => v != null && f.append(k, String(v)));
+  if (file) {
+    f.append('name', file.name);
+    if (web) f.append('file', await (await fetch(file.uri)).blob(), file.name);
+    else f.append('file', new File(file.uri));
+  }
+  return f;
+}
+
+const post = async (path, fields = {}, file) => call(path, { method: 'POST', body: await form(fields, file) });
+
+export const api = {
+  state: () => call('/me/state'),
+  saveDoc: (kind, file) => post(`/documents/${kind}`, {}, file),
+  removeDoc: (kind) => call(`/documents/${kind}`, { method: 'DELETE' }),
+  addLeave: ({ file, ...fields }) => post('/leaves', fields, file),
+  addTicket: ({ file, ...fields }) => post('/tickets', fields, file),
+  submitWork: (id, file) => post(`/assignments/${id}/submission`, {}, file),
+  undoWork: (id) => call(`/assignments/${id}`, { method: 'DELETE' }),
+  addReceipt: (id, file) => post(`/fees/${id}/receipt`, {}, file),
+  readNotice: (id) => call(`/notices/${id}/read`, { method: 'POST' }),
+  readAll: () => call('/notices/read-all', { method: 'POST' }),
+};

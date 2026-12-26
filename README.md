@@ -12,10 +12,35 @@ Scan the QR code with Expo Go (it must support this project's Expo SDK 58), or p
 - src/store.js   to-do and assignment state (not saved after restart)
 
 ## Before launch
-- Login, backend and data saving
+- Password reset and account creation
+- Timetable, attendance, marks, events, bus and the assignment list are still sample data
 - NOW in data.js is a fixed demo time; use the real clock
 - Month.js is set to December 2026; make it follow the date
 - Bus screen is an illustration; connect react-native-maps and live GPS
 - Teacher and admin screens
-- Documents, leave, complaints and receipts stay on the phone: upload them in `src/store.js` so teachers can see them
-- Fees: "Pay" is a demo that moves no money; connect a payment gateway and verify payments on the server
+- Fees: online payment is demo-only and hidden with a real backend; connect a payment gateway and verify payments on the server
+
+## Backend (Rust + Supabase)
+The app signs in with Supabase Auth and sends everything else to the Rust API in `server/`.
+
+1. Create a Supabase project (pick the region nearest your school).
+2. Run `supabase/migrations/0001_init.sql` in the SQL editor.
+3. Add a user under Authentication, then give it a school profile:
+
+       insert into profiles (id, role, name, cls, roll, adm)
+       values ('USER-UUID', 'student', 'Aarav Sharma', 'Class 8 B', '14', 'ADM-2041');
+
+4. `cp server/.env.example server/.env` and fill it in. Use the **Session pooler** connection string.
+5. `cd server && set -a && . ./.env && set +a && cargo run --release`
+6. In the project root, `cp .env.example .env`, fill it in, then `npx expo start -c`.
+
+Teachers (`role = 'teacher'`, same `cls` as their students) and admins use the API; there is no teacher screen yet.
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/staff/inbox` | teacher, admin |
+| GET | `/staff/files/{document,work}/{studentId}/{kind or assignment}` | teacher, admin |
+| GET | `/staff/files/{leave,ticket,receipt}/{recordId}/file` | teacher, admin (receipt: admin) |
+| PATCH | `/staff/leaves/{id}` `{"status":"Approved"}` | teacher, admin |
+| POST | `/staff/tickets/{id}/solve` | teacher, admin |
+| PATCH | `/staff/fees/{id}` `{"status":"Paid"}` | admin |

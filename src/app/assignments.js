@@ -19,7 +19,7 @@ export default function Assignments() {
 
   return (
     <Screen title="Assignments" back right={(
-      <Ring value={done / assignments.length} size={48} width={5} color={C.good} label={`${done} of ${assignments.length} submitted`}>
+      <Ring value={assignments.length ? done / assignments.length : 0} size={48} width={5} color={C.good} label={`${done} of ${assignments.length} submitted`}>
         <T s={11} w="b">{`${done}/${assignments.length}`}</T>
       </Ring>
     )}>
@@ -44,7 +44,7 @@ export default function Assignments() {
                   <T s={13} style={{ flex: 1 }} numberOfLines={1}>{file.name}</T>
                   <Ionicons name="close-circle" size={22} color={C.mute} />
                 </Pressable>
-                <Button icon="paper-plane-outline" title="Submit" onPress={() => { submitAssignment(a.id, file); setOpen(null); setFiles({ ...files, [a.id]: null }); }} />
+                <Button icon="paper-plane-outline" title="Submit" onPress={async () => { if (await submitAssignment(a.id, file)) { setOpen(null); setFiles((old) => ({ ...old, [a.id]: null })); } }} />
               </>
             ) : <Attach onFile={(f) => setFiles((old) => ({ ...old, [a.id]: f }))} />)}
             {a.done && !a.grade && (

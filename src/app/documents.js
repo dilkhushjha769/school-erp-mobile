@@ -17,8 +17,8 @@ export default function Documents() {
   const [open, setOpen] = useState(focus ?? docTypes[0][0]);
 
   // After an upload, open the next missing one.
-  const add = (key, file) => {
-    saveDoc(key, file);
+  const add = async (key, file) => {
+    if (!(await saveDoc(key, file))) return;
     setOpen(docTypes.find(([k]) => k !== key && !docs[k])?.[0] ?? null);
   };
 

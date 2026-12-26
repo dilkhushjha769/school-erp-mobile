@@ -1,0 +1,69 @@
+mod auth;
+mod error;
+mod files;
+mod staff;
+mod student;
+
+use std::{sync::Arc, time::Duration};
+
+use axum::{extract::DefaultBodyLimit, http::StatusCode, routing::{delete, get, patch, post}, Router};
+use sqlx::postgres::PgPoolOptions;
+use tokio::sync::RwLock;
+use tower_http::{compression::CompressionLayer, cors::CorsLayer, timeout::TimeoutLayer, trace::TraceLayer};
+
+#[derive(Clone)]
+pub struct App {
+    db: sqlx::PgPool,
+    http: reqwest::Client,
+    supabase_url: String,
+    secret_key: String,
+    keys: Arc<RwLock<auth::Keys>>,
+}
+
+fn env(name: &str) -> String {
+    std::env::var(name).unwrap_or_else(|_| panic!("set {name} (see server/.env.example)"))
+}
+
+#[tokio::main]
+async fn main() {
+    tracing_subscriber::fmt().with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into())).init();
+    let app = App {
+        db: PgPoolOptions::new().max_connections(10).acquire_timeout(Duration::from_secs(5))
+            .connect(&env("DATABASE_URL")).await.expect("database connection"),
+        http: reqwest::Client::builder().timeout(Duration::from_secs(30)).build().expect("http client"),
+        supabase_url: env("SUPABASE_URL").trim_end_matches('/').to_owned(),
+        secret_key: env("SUPABASE_SECRET_KEY"),
+        keys: Arc::default(),
+    };
+
+    let routes = Router::new()
+        .route("/health", get(|| async { "ok" }))
+        .route("/me/state", get(student::state))
+        .route("/documents/{kind}", post(student::add_document).delete(student::remove_document))
+        .route("/leaves", post(student::add_leave))
+        .route("/tickets", post(student::add_ticket))
+        .route("/assignments/{key}/submission", post(student::submit_work))
+        .route("/assignments/{key}", delete(student::undo_work))
+        .route("/fees/{id}/receipt", post(student::add_receipt))
+        .route("/notices/{id}/read", post(student::read_notice))
+        .route("/notices/read-all", post(student::read_all))
+        .route("/staff/inbox", get(staff::inbox))
+        .route("/staff/files/{kind}/{id}/{key}", get(staff::file_link))
+        .route("/staff/leaves/{id}", patch(staff::decide_leave))
+        .route("/staff/tickets/{id}/solve", post(staff::solve_ticket))
+        .route("/staff/fees/{id}", patch(staff::verify_fee))
+        .layer(DefaultBodyLimit::max(files::MAX_BYTES + 64 * 1024))
+        .layer(CompressionLayer::new())
+        .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(60)))
+        // Tokens travel in a header, not cookies, so any origin is safe to allow.
+        .layer(CorsLayer::permissive())
+        .layer(TraceLayer::new_for_http())
+        .with_state(app);
+
+    let addr = format!("0.0.0.0:{}", std::env::var("PORT").unwrap_or_else(|_| "8080".into()));
+    let listener = tokio::net::TcpListener::bind(&addr).await.expect("bind");
+    tracing::info!("listening on {addr}");
+    axum::serve(listener, routes)
+        .with_graceful_shutdown(async { let _ = tokio::signal::ctrl_c().await; })
+        .await.expect("server");
+}
