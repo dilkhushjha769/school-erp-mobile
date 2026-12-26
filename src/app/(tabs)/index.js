@@ -1,7 +1,7 @@
 import { View, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Screen, Card, T, Section, Badge, Check, st } from '../../ui/kit';
+import { Screen, Card, T, Section, Badge, st } from '../../ui/kit';
 import { C, SUBJECTS } from '../../ui/theme';
 import { NOW, student, timetable, attendance } from '../../data';
 import { useStore } from '../../store';
@@ -10,10 +10,13 @@ const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
 const links = [
   ['Attendance', 'calendar-clear', '/attendance'], ['Assignments', 'document-text', '/assignments'],
   ['Marks', 'ribbon', '/marks'], ['Calendar', 'calendar', '/calendar'],
+  ['Fees', 'wallet', '/fees'], ['Documents', 'folder-open', '/documents'],
+  ['Leave', 'airplane', '/leave'], ['Help', 'chatbubbles', '/help'],
 ];
 
 export default function Home() {
-  const { assignments, toggleAssignment } = useStore();
+  const { assignments, notices } = useStore();
+  const unread = notices.filter((n) => !n.read).length;
   const today = timetable[NOW.day];
   const now = today.find((p) => NOW.minutes >= mins(p.start) && NOW.minutes < mins(p.end));
   const next = today[today.indexOf(now) + 1];
@@ -28,6 +31,10 @@ export default function Home() {
           <T s={13} c={C.mute}>{`${NOW.day}, ${NOW.date} ${NOW.month}`}</T>
           <T s={24} w="b">Hi, {student.name.split(' ')[0]}</T>
         </View>
+        <Pressable accessibilityLabel={`Notifications, ${unread} new`} onPress={() => router.push('/notifications')} style={[s.avatar, { backgroundColor: C.card }]}>
+          <Ionicons name="notifications-outline" size={22} color={C.ink} />
+          {unread > 0 && <View style={s.count}><T s={10} w="b" c="#fff">{unread}</T></View>}
+        </Pressable>
         <Pressable accessibilityLabel="Open profile" onPress={() => router.push('/profile')} style={s.avatar}>
           <T w="b" c="#fff">AS</T>
         </Pressable>
@@ -91,7 +98,9 @@ export default function Home() {
             <T w="m">{a.title}</T>
             <T s={12} c={a.due === 'Today' ? C.bad : C.mute}>{a.due}</T>
           </View>
-          <Check on={a.done} label={`Mark ${a.title} submitted`} onPress={() => toggleAssignment(a.id)} />
+          <Pressable accessibilityLabel={`Upload ${a.title}`} hitSlop={10} onPress={() => router.push(`/assignments?focus=${a.id}`)}>
+            <Ionicons name="cloud-upload-outline" size={26} color={C.primary} />
+          </Pressable>
         </Card>
       ))}
       {!due.length && <Card><T c={C.mute}>All work is submitted.</T></Card>}
@@ -101,9 +110,10 @@ export default function Home() {
 
 const s = StyleSheet.create({
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' },
+  count: { position: 'absolute', top: 4, right: 4, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center' },
   pill: { backgroundColor: C.bus, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5 },
   rail: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 16, marginBottom: 10 },
-  grid: { flexDirection: 'row', justifyContent: 'space-between' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
   tile: { alignItems: 'center', gap: 6, width: '24%' },
   tileIcon: { width: 60, height: 60, borderRadius: 20, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
 });

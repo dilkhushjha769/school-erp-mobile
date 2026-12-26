@@ -3,6 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { C, F, SUBJECTS } from './theme';
+import { Appear } from './motion';
 
 export const T = ({ style, s = 15, w = 'r', c = C.ink, ...p }) => (
   <Text style={[{ fontFamily: F[w], fontSize: s, color: c }, style]} {...p} />
@@ -23,7 +24,7 @@ export function Screen({ title, back, right, children }) {
             {right}
           </View>
         )}
-        {children}
+        <Appear style={{ gap: 12 }}>{children}</Appear>
       </ScrollView>
     </SafeAreaView>
   );
@@ -31,7 +32,7 @@ export function Screen({ title, back, right, children }) {
 
 export const Card = ({ style, onPress, children }) =>
   onPress ? (
-    <Pressable onPress={onPress} style={({ pressed }) => [st.card, pressed && { opacity: 0.7 }, style]}>{children}</Pressable>
+    <Pressable onPress={onPress} style={({ pressed }) => [st.card, style, pressed && { opacity: 0.8, transform: [{ scale: 0.97 }] }]}>{children}</Pressable>
   ) : (
     <View style={[st.card, style]}>{children}</View>
   );
@@ -55,6 +56,42 @@ export const Chips = ({ items, value, onChange }) => (
   </View>
 );
 
+export const Button = ({ title, icon, onPress, disabled }) => (
+  <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [st.button, disabled && { backgroundColor: C.line }, pressed && { opacity: 0.8, transform: [{ scale: 0.97 }] }]}>
+    {icon && <Ionicons name={icon} size={20} color={disabled ? C.mute : '#fff'} />}
+    <T w="m" c={disabled ? C.mute : '#fff'}>{title}</T>
+  </Pressable>
+);
+
+// Large icon choices, so picking is one tap instead of typing.
+export const Tiles = ({ items, value, onChange }) => (
+  <View style={{ flexDirection: 'row', gap: 8 }}>
+    {items.map(([label, icon]) => {
+      const on = label === value;
+      return (
+        <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChange(label)} style={[st.tile, on && { backgroundColor: C.ink }]}>
+          <Ionicons name={icon} size={24} color={on ? C.bus : C.primary} />
+          <T s={11} w="m" c={on ? '#fff' : C.ink}>{label}</T>
+        </Pressable>
+      );
+    })}
+  </View>
+);
+
+export const Status = ({ value }) => {
+  const [color, bg, icon] = {
+    Approved: [C.good, '#DFF4EC', 'checkmark-circle'], Solved: [C.good, '#DFF4EC', 'checkmark-circle'], Paid: [C.good, '#DFF4EC', 'checkmark-circle'],
+    Waiting: [C.warn, '#FFF0D6', 'time'], Checking: [C.warn, '#FFF0D6', 'time'], Sent: [C.primary, C.soft, 'paper-plane'],
+  }[value];
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: bg, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 }}>
+      <Ionicons name={icon} size={13} color={color} />
+      <T s={11} w="m" c={color}>{value}</T>
+    </View>
+  );
+};
+
 export const Section = ({ title, action, onAction }) => (
   <View style={st.section}>
     <T s={17} w="b">{title}</T>
@@ -68,6 +105,9 @@ export const Check = ({ on, onPress, label }) => (
   </Pressable>
 );
 
+// Outline for the item a notification pointed to.
+export const focused = { borderWidth: 2, borderColor: C.primary };
+
 export const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   body: { padding: 20, paddingBottom: 32, gap: 12 },
@@ -76,6 +116,8 @@ export const st = StyleSheet.create({
   card: { backgroundColor: C.card, borderRadius: 20, padding: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   section: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
+  button: { minHeight: 52, borderRadius: 16, backgroundColor: C.primary, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
+  tile: { flex: 1, minHeight: 72, borderRadius: 18, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', gap: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { paddingHorizontal: 14, minHeight: 36, justifyContent: 'center', borderRadius: 18, backgroundColor: C.card },
 });

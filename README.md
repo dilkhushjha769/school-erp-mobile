@@ -17,3 +17,5 @@ Scan the QR code with Expo Go (it must support this project's Expo SDK 58), or p
 - Month.js is set to December 2026; make it follow the date
 - Bus screen is an illustration; connect react-native-maps and live GPS
 - Teacher and admin screens
+- Documents, leave, complaints and receipts stay on the phone: upload them in `src/store.js` so teachers can see them
+- Fees: "Pay" is a demo that moves no money; connect a payment gateway and verify payments on the server

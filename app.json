@@ -22,7 +22,14 @@
     },
     "plugins": [
       "expo-font",
-      "expo-router"
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow camera to take photos of your school documents.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "scheme": "schoolerp"
   }

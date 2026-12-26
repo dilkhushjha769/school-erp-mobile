@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { Screen, Card, T, Section, st } from '../ui/kit';
 import { C } from '../ui/theme';
 import { events, NOW } from '../data';
@@ -8,7 +9,8 @@ import Month from '../ui/Month';
 const look = { Event: [C.primary, C.soft], Meeting: [C.warn, '#FFF0D6'], Holiday: [C.bad, '#FCE5E3'] };
 
 export default function Calendar() {
-  const [picked, setPicked] = useState(null);
+  const { focus } = useLocalSearchParams();
+  const [picked, setPicked] = useState(focus ? Number(focus) : null);
   const list = picked ? events.filter((e) => e.date === picked) : events;
   return (
     <Screen title="Academic calendar" back>

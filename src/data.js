@@ -61,3 +61,26 @@ export const stops = [
   { name: 'Your stop', time: '14:20', x: 290, y: 60 },
 ];
 export const bus = { number: 'PB 10 AB 1234', driver: 'Harjit Singh', phone: '+910000000000' };
+
+export const fees = [
+  { id: 'f1', title: 'Term 1', amount: 12000, date: 'Paid 8 Apr', status: 'Paid' },
+  { id: 'f2', title: 'Term 2', amount: 12000, date: 'Paid 5 Aug', status: 'Paid' },
+  { id: 'f3', title: 'Term 3', amount: 12000, date: 'Due 20 Dec', status: 'Due' },
+];
+
+// Documents the class teacher asks every student for.
+export const docTypes = [
+  ['id', 'Aadhaar / ID', 'card-outline'], ['birth', 'Birth certificate', 'ribbon-outline'],
+  ['photo', 'Passport photo', 'image-outline'], ['medical', 'Medical record', 'medkit-outline'],
+  ['address', 'Address proof', 'home-outline'],
+];
+
+export const leaves = [{ id: 'l1', reason: 'Sick', from: 4, to: 4, status: 'Approved' }];
+export const tickets = [{ id: 'h1', kind: 'Complaint', topic: 'Bus', text: 'Bus came late', status: 'Solved' }];
+export const notices = [
+  { id: 'n1', type: 'fee', title: 'Term 3 fee due 20 Dec', time: 'Today', href: '/fees?focus=f3', action: 'Pay now', read: false },
+  { id: 'n2', type: 'work', title: 'Upload friction lab report', time: 'Today', href: '/assignments?focus=a2', action: 'Upload', read: false },
+  { id: 'n3', type: 'doc', title: 'Medical record needed', time: 'Today', href: '/documents?focus=medical', action: 'Add file', read: false },
+  { id: 'n4', type: 'event', title: 'Sports day on 18 Dec', time: 'Yesterday', href: '/calendar?focus=18', action: 'View', read: false },
+  { id: 'n5', type: 'leave', title: 'Sick leave approved', time: '4 Dec', href: '/leave?focus=l1', action: 'View', read: true },
+];
