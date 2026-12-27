@@ -10,12 +10,17 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.dilkhushjha.schoolerp",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "permissions": [
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -26,7 +31,11 @@
       "expo-notifications",
       [
         "expo-audio",
-        { "microphonePermission": false, "recordAudioAndroid": false, "enableBackgroundPlayback": false }
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
       ],
       "expo-secure-store",
       [
@@ -38,6 +47,17 @@
         }
       ]
     ],
-    "scheme": "schoolerp"
+    "scheme": "schoolerp",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "3839dd3d-1560-4a4b-93bd-358c153281f1"
+      }
+    },
+    "owner": "dilkhushjha769"
   }
 }

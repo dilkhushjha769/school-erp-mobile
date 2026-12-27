@@ -29,7 +29,9 @@ export async function registerForPush() {
     if (!(await allowed())) return null;
     const projectId = Constants.expoConfig?.extra?.eas?.projectId;
     if ((isRunningInExpoGo() && Platform.OS === 'android') || !Device.isDevice || !projectId) return null;
-    return (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+    const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+    console.log('Expo Push Token:', token);
+    return token;
   } catch (e) {
     console.warn('Push is not set up:', e.message);
     return null;

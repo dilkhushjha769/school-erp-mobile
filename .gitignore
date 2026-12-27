@@ -42,3 +42,7 @@ yarn-error.*
 
 # app settings
 .env
+
+# Firebase / Google credentials
+*-firebase-adminsdk-*.json
+google-services.json
