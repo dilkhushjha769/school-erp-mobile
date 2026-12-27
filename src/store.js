@@ -5,6 +5,7 @@ import * as data from './data';
 import { api, live, onSignOut, restore, signOut } from './api';
 import { Success } from './ui/motion';
 import { say } from './ui/pick';
+import { notifyLocal, registerForPush } from './ui/push';
 import { C } from './ui/theme';
 import { T, Button } from './ui/kit';
 import Login from './ui/Login';
@@ -44,13 +45,26 @@ export function Store({ children }) {
   const [success, setSuccess] = useState(null);
   const closeSuccess = useCallback(() => setSuccess(null), []);
   const version = useRef(0); // ignore answers that arrive after sign out
+  const seen = useRef(null); // notice ids already on this phone
+  const pushToken = useRef(null);
 
   const reload = useCallback(async () => {
     if (!live) return;
     const v = version.current;
     try {
       const next = fromServer(await api.state());
-      if (v === version.current) { setSchool(next); setError(null); }
+      if (v !== version.current) return;
+      // Without remote push, raise a phone notification for anything new.
+      if (seen.current && !pushToken.current) {
+        next.notices.filter((n) => !n.read && !seen.current.has(n.id)).forEach((n) => notifyLocal(n.title, n.href));
+      }
+      seen.current = new Set(next.notices.map((n) => n.id));
+      // Keep the same photo link while the photo is unchanged, so it is not downloaded again.
+      setSchool((old) => {
+        if (next.profile.photo_key && old.profile?.photo_key === next.profile.photo_key) next.profile.photo = old.profile.photo;
+        return next;
+      });
+      setError(null);
     } catch (e) {
       if (v === version.current) setError(e.message);
     }
@@ -58,12 +72,24 @@ export function Store({ children }) {
 
   useEffect(() => {
     if (!live) return;
-    onSignOut(() => { version.current += 1; setSchool(empty()); setError(null); setSuccess(null); setAuth('out'); });
+    onSignOut(() => { version.current += 1; seen.current = null; pushToken.current = null; setSchool(empty()); setError(null); setSuccess(null); setAuth('out'); });
     restore().then((ok) => { setAuth(ok ? 'in' : 'out'); if (ok) reload(); })
       .catch(() => { setAuth('in'); setError('No internet connection'); });
     const sub = AppState.addEventListener('change', (state) => state === 'active' && reload());
     return () => sub.remove();
   }, [reload]);
+
+  const ready = auth === 'in' && !!school.profile;
+  useEffect(() => {
+    if (!ready) return;
+    registerForPush().then((token) => {
+      if (live && token) api.savePushToken(token).then(() => { pushToken.current = token; }).catch(() => {});
+    });
+    if (!live) return;
+    // Check for news every 30 seconds while the app is open.
+    const id = setInterval(() => AppState.currentState === 'active' && reload(), 30_000);
+    return () => clearInterval(id);
+  }, [ready, reload]);
 
   const celebrate = (title, note) => setSuccess({ title, note });
 
@@ -82,10 +108,19 @@ export function Store({ children }) {
 
   const set = (key, fn) => setSchool((s) => ({ ...s, [key]: fn(s[key]) }));
   const patch = (key, id, change) => set(key, (l) => l.map((x) => (x.id === id ? { ...x, ...change } : x)));
-  const notify = (type, title, href) =>
+  const notify = (type, title, href) => {
     set('notices', (l) => [{ id: `n${Date.now()}`, type, title, href, action: 'View', time: 'Now', read: false }, ...l]);
+    notifyLocal(title, href);
+  };
 
   const actions = {
+    savePhoto: (file) => act(() => set('profile', (p) => ({ ...p, photo: file.uri })), () => api.savePhoto(file), 'Photo updated'),
+    removePhoto: () => act(() => set('profile', (p) => ({ ...p, photo: undefined })), () => api.removePhoto()),
+    logout: async () => {
+      // Stop pushes to this phone before the session goes.
+      if (pushToken.current) await api.removePushToken(pushToken.current).catch(() => {});
+      await signOut();
+    },
     toggleTodo: (id) => setTodos((l) => l.map((x) => (x.id === id ? { ...x, done: !x.done } : x))),
     addTodo: (text) => setTodos((l) => [{ id: String(Date.now()), text, done: false }, ...l]),
     submitAssignment: (id, file) => act(() => {

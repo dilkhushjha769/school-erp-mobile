@@ -1,6 +1,7 @@
 mod auth;
 mod error;
 mod files;
+mod push;
 mod staff;
 mod student;
 
@@ -17,6 +18,7 @@ pub struct App {
     http: reqwest::Client,
     supabase_url: String,
     secret_key: String,
+    push_url: String,
     keys: Arc<RwLock<auth::Keys>>,
 }
 
@@ -33,12 +35,16 @@ async fn main() {
         http: reqwest::Client::builder().timeout(Duration::from_secs(30)).build().expect("http client"),
         supabase_url: env("SUPABASE_URL").trim_end_matches('/').to_owned(),
         secret_key: env("SUPABASE_SECRET_KEY"),
+        push_url: std::env::var("EXPO_PUSH_URL").unwrap_or_else(|_| "https://exp.host/--/api/v2/push/send".into()),
         keys: Arc::default(),
     };
 
     let routes = Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/me/state", get(student::state))
+        .route("/me/photo", post(student::set_photo).delete(student::remove_photo))
+        .route("/me/push-token", post(student::save_push_token).delete(student::remove_push_token))
+        .route("/staff/notices", post(staff::announce))
         .route("/documents/{kind}", post(student::add_document).delete(student::remove_document))
         .route("/leaves", post(student::add_leave))
         .route("/tickets", post(student::add_ticket))

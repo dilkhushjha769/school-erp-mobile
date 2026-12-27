@@ -27,7 +27,16 @@ pub async fn state(State(app): State<App>, user: User) -> Result<Json<Value>> {
       'notices', coalesce((select json_agg(n) from (
           select id, type, title, href, action, read, created_at from notices where student_id = $1 order by created_at desc limit 50) n), '[]')
     )"#;
-    let body: Value = sqlx::query_scalar(sql).bind(user.id).fetch_one(&app.db).await?;
+    let mut body: Value = sqlx::query_scalar(sql).bind(user.id).fetch_one(&app.db).await?;
+    let photo: Option<String> = sqlx::query_scalar("select photo_path from profiles where id = $1")
+        .bind(user.id).fetch_one(&app.db).await?;
+    if let Some(path) = photo {
+        // A storage hiccup should hide the photo, not the whole app.
+        if let Ok(url) = app.link(&path, 86_400).await {
+            body["profile"]["photo"] = json!(url);
+            body["profile"]["photo_key"] = json!(path);
+        }
+    }
     Ok(Json(body))
 }
 
@@ -145,5 +154,46 @@ pub async fn read_notice(State(app): State<App>, user: User, Path(id): Path<Uuid
 pub async fn read_all(State(app): State<App>, user: User) -> Result<StatusCode> {
     sqlx::query("update notices set read = true where student_id = $1 and not read")
         .bind(user.id).execute(&app.db).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn set_photo(State(app): State<App>, user: User, form: Multipart) -> Result<StatusCode> {
+    user.student()?;
+    let mut form = read_form(form).await?;
+    if !form.is_photo() { return Err(ApiError::bad("Choose a photo")); }
+    let file = app.put(user.id, "avatar", &mut form).await?.ok_or(ApiError::bad("Choose a photo"))?;
+    let old: Option<String> = sqlx::query_scalar("select photo_path from profiles where id = $1")
+        .bind(user.id).fetch_one(&app.db).await?;
+    sqlx::query("update profiles set photo_path = $2 where id = $1").bind(user.id).bind(&file.path).execute(&app.db).await?;
+    app.remove(old).await;
+    Ok(StatusCode::CREATED)
+}
+
+pub async fn remove_photo(State(app): State<App>, user: User) -> Result<StatusCode> {
+    user.student()?;
+    let old: Option<String> = sqlx::query_scalar("select photo_path from profiles where id = $1")
+        .bind(user.id).fetch_one(&app.db).await?;
+    sqlx::query("update profiles set photo_path = null where id = $1").bind(user.id).execute(&app.db).await?;
+    app.remove(old).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(serde::Deserialize)]
+pub struct PushToken { token: String }
+
+pub async fn save_push_token(State(app): State<App>, user: User, Json(body): Json<PushToken>) -> Result<StatusCode> {
+    if !body.token.starts_with("ExponentPushToken[") && !body.token.starts_with("ExpoPushToken[") || body.token.len() > 200 {
+        return Err(ApiError::bad("Not a push token"));
+    }
+    // A shared phone moves to whoever signed in last.
+    sqlx::query("insert into push_tokens (token, user_id) values ($1, $2)
+                 on conflict (token) do update set user_id = excluded.user_id, updated_at = now()")
+        .bind(body.token).bind(user.id).execute(&app.db).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn remove_push_token(State(app): State<App>, user: User, Json(body): Json<PushToken>) -> Result<StatusCode> {
+    sqlx::query("delete from push_tokens where token = $1 and user_id = $2")
+        .bind(body.token).bind(user.id).execute(&app.db).await?;
     Ok(StatusCode::NO_CONTENT)
 }

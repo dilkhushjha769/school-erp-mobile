@@ -23,11 +23,17 @@
     "plugins": [
       "expo-font",
       "expo-router",
+      "expo-notifications",
+      [
+        "expo-audio",
+        { "microphonePermission": false, "recordAudioAndroid": false, "enableBackgroundPlayback": false }
+      ],
       "expo-secure-store",
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Allow camera to take photos of your school documents.",
+          "cameraPermission": "Allow camera to take your profile photo and photos of school documents.",
+          "photosPermission": "Allow photos to choose your profile photo.",
           "microphonePermission": false
         }
       ]

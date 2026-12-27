@@ -1,12 +1,16 @@
-import { View } from 'react-native';
+import { useState } from 'react';
+import { View, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, T, Button, st } from '../../ui/kit';
 import { C } from '../../ui/theme';
-import { live, signOut } from '../../api';
+import { live } from '../../api';
+import Avatar from '../../ui/Avatar';
+import PhotoSheet from '../../ui/PhotoSheet';
 import { useStore } from '../../store';
 
 export default function Profile() {
-  const { profile: student } = useStore();
+  const { profile: student, savePhoto, removePhoto, logout } = useStore();
+  const [sheet, setSheet] = useState(false);
   const rows = [
     ['id-card', 'Admission no.', student.adm], ['people', 'Parent', student.parent],
     ['call', 'Phone', student.phone], ['water', 'Blood group', student.blood], ['bus', 'Bus', student.route],
@@ -14,9 +18,12 @@ export default function Profile() {
   return (
     <Screen title="Profile">
       <Card style={{ alignItems: 'center', backgroundColor: C.ink, paddingVertical: 24, gap: 6 }}>
-        <View style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: C.bus, alignItems: 'center', justifyContent: 'center' }}>
-          <T s={26} w="b">{student.name.split(' ').map((w) => w[0]).join('').slice(0, 2)}</T>
-        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Change profile photo" onPress={() => setSheet(true)}>
+          <Avatar profile={student} size={96} color={C.bus} textColor={C.ink} />
+          <View style={{ position: 'absolute', right: 0, bottom: 0, width: 32, height: 32, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="camera" size={17} color={C.primary} />
+          </View>
+        </Pressable>
         <T s={20} w="b" c="#fff">{student.name}</T>
         <T s={13} c="#C5CAE8">{`${student.cls}, roll ${student.roll}`}</T>
       </Card>
@@ -29,7 +36,8 @@ export default function Profile() {
           </View>
         ))}
       </Card>
-      {live && <Button icon="log-out-outline" title="Sign out" onPress={signOut} />}
+      {live && <Button icon="log-out-outline" title="Sign out" onPress={logout} />}
+      <PhotoSheet open={sheet} photo={student.photo} onClose={() => setSheet(false)} onPhoto={savePhoto} onRemove={removePhoto} />
     </Screen>
   );
 }

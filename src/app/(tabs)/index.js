@@ -4,10 +4,10 @@ import { router } from 'expo-router';
 import { Screen, Card, T, Section, Badge, st } from '../../ui/kit';
 import { C, SUBJECTS } from '../../ui/theme';
 import { NOW, timetable, attendance } from '../../data';
+import Avatar from '../../ui/Avatar';
 import Icon from '../../ui/Icon';
 import { useStore } from '../../store';
 
-const initials = (name) => name.split(' ').map((w) => w[0]).join('').slice(0, 2);
 const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
 // [two-line label, icon, route]
 const links = [
@@ -39,7 +39,7 @@ export default function Home() {
           {unread > 0 && <View style={s.count}><T s={10} w="b" c="#fff">{unread}</T></View>}
         </Pressable>
         <Pressable accessibilityLabel="Open profile" onPress={() => router.push('/profile')} style={s.avatar}>
-          <T w="b" c="#fff">{initials(student.name)}</T>
+          <Avatar profile={student} />
         </Pressable>
       </View>
 

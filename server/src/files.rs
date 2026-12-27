@@ -41,6 +41,8 @@ pub async fn read_form(mut multipart: Multipart) -> Result<Form> {
 }
 
 impl Form {
+    pub fn is_photo(&self) -> bool { self.file.as_ref().is_some_and(|(u, _)| u.mime.starts_with("image/")) }
+
     pub fn text(&self, key: &str) -> &str { self.fields.get(key).map_or("", |s| s.trim()) }
 }
 
@@ -76,11 +78,11 @@ impl App {
         }
     }
 
-    pub async fn link(&self, path: &str) -> Result<String> {
+    pub async fn link(&self, path: &str, seconds: u32) -> Result<String> {
         #[derive(serde::Deserialize)]
         struct Signed { #[serde(rename = "signedURL")] url: String }
         let signed: Signed = self.storage(reqwest::Method::POST, &format!("sign/{BUCKET}/{path}"))
-            .json(&serde_json::json!({ "expiresIn": 300 }))
+            .json(&serde_json::json!({ "expiresIn": seconds }))
             .send().await?.error_for_status()?.json().await?;
         Ok(format!("{}/storage/v1{}", self.supabase_url, signed.url))
     }

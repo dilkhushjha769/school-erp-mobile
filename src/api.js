@@ -72,11 +72,11 @@ const send = (method, url, headers, body) => new Promise((resolve, reject) => {
   x.send(body);
 });
 
-async function call(path, { method = 'GET', body } = {}) {
+async function call(path, { method = 'GET', body, type } = {}) {
   if (!session || Date.now() > session.until) {
     if (!(await refresh())) throw new Error('Please sign in again');
   }
-  const headers = { authorization: `Bearer ${session.token}` };
+  const headers = { authorization: `Bearer ${session.token}`, ...(type && { 'content-type': type }) };
   const r = body ? await send(method, `${API}${path}`, headers, body) : await get(method, `${API}${path}`, headers);
   if (r.status === 401) await signOut();
   const { data } = r;
@@ -101,6 +101,10 @@ const post = async (path, fields = {}, file) => call(path, { method: 'POST', bod
 
 export const api = {
   state: () => call('/me/state'),
+  savePhoto: (file) => post('/me/photo', {}, file),
+  removePhoto: () => call('/me/photo', { method: 'DELETE' }),
+  savePushToken: (token) => call('/me/push-token', { method: 'POST', body: JSON.stringify({ token }), type: 'application/json' }),
+  removePushToken: (token) => call('/me/push-token', { method: 'DELETE', body: JSON.stringify({ token }), type: 'application/json' }),
   saveDoc: (kind, file) => post(`/documents/${kind}`, {}, file),
   removeDoc: (kind) => call(`/documents/${kind}`, { method: 'DELETE' }),
   addLeave: ({ file, ...fields }) => post('/leaves', fields, file),

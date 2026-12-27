@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use crate::{auth::User, error::{ApiError, Result}, App};
+use crate::{auth::User, error::{ApiError, Result}, push::Message, App};
 
 const STAFF: [&str; 2] = ["teacher", "admin"];
 
@@ -40,7 +40,7 @@ pub async fn file_link(State(app): State<App>, user: User, Path((kind, id, key))
     let path: Option<String> = sqlx::query_scalar(sql)
         .bind(id).bind(key).bind(user.role == "admin").bind(&user.cls)
         .fetch_optional(&app.db).await?.flatten();
-    Ok(Json(json!({ "url": app.link(&path.ok_or(ApiError::missing())?).await? })))
+    Ok(Json(json!({ "url": app.link(&path.ok_or(ApiError::missing())?, 300).await? })))
 }
 
 #[derive(Deserialize)]
@@ -48,8 +48,11 @@ pub struct Decision { status: String }
 
 /// Changes a status and notifies the student in the same statement.
 async fn decide(app: &App, sql: &'static str, id: Uuid, user: &User, status: &str) -> Result<StatusCode> {
-    let done = sqlx::query(sql).bind(id).bind(status).bind(user.role == "admin").bind(&user.cls).execute(&app.db).await?;
-    if done.rows_affected() == 0 { return Err(ApiError::missing()); }
+    let sql = format!("{sql} returning student_id, title, href");
+    let sent: Vec<(Uuid, String, String)> = sqlx::query_as(&sql).bind(id).bind(status).bind(user.role == "admin").bind(&user.cls)
+        .fetch_all(&app.db).await?;
+    if sent.is_empty() { return Err(ApiError::missing()); }
+    app.push(sent.into_iter().map(|(student, title, href)| Message { student, title, href }).collect());
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -71,4 +74,21 @@ pub async fn verify_fee(State(app): State<App>, user: User, Path(id): Path<Uuid>
     if !["Paid", "Due"].contains(&d.status.as_str()) { return Err(ApiError::bad("Unknown status")); }
     decide(&app, "with u as (update fees f set status = $2 from profiles p where f.id = $1 and p.id = f.student_id and ($3 or p.cls = $4) returning f.id, f.student_id, f.title)
         insert into notices (student_id, type, title, href) select student_id, 'fee', title || case $2 when 'Paid' then ' fee received' else ' receipt not accepted' end, '/fees?focus=' || id from u", id, &user, &d.status).await
+}
+
+#[derive(Deserialize)]
+pub struct Announcement { title: String, cls: Option<String> }
+
+/// Notifies a class. A teacher always sends to their own; an admin may choose one, or all.
+pub async fn announce(State(app): State<App>, user: User, Json(a): Json<Announcement>) -> Result<StatusCode> {
+    user.allow(&STAFF)?;
+    let title = a.title.trim();
+    if title.is_empty() || title.chars().count() > 120 { return Err(ApiError::bad("Write a short title")); }
+    let cls = if user.role == "admin" { a.cls } else { Some(user.cls) };
+    let sent: Vec<Uuid> = sqlx::query_scalar("insert into notices (student_id, type, title, href)
+            select id, 'event', $1, '/notifications' from profiles where role = 'student' and ($2::text is null or cls = $2)
+            returning student_id")
+        .bind(title).bind(cls).fetch_all(&app.db).await?;
+    app.push(sent.into_iter().map(|student| Message { student, title: title.to_owned(), href: "/notifications".into() }).collect());
+    Ok(StatusCode::CREATED)
 }

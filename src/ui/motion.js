@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { C, F } from './theme';
+import { playSuccess } from './sound';
 
 const native = Platform.OS !== 'web';
 
@@ -57,6 +58,7 @@ export function Success({ title, note, onDone }) {
   const reduce = useReduceMotion();
   const pop = useRef(new Animated.Value(0)).current;
   const burst = useRef(new Animated.Value(0)).current;
+  useEffect(() => { playSuccess(); }, []);
   useEffect(() => {
     Animated.parallel([
       Animated.spring(pop, { toValue: 1, friction: 5, useNativeDriver: native }),

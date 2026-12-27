@@ -24,7 +24,7 @@ Scan the QR code with Expo Go (it must support this project's Expo SDK 58), or p
 The app signs in with Supabase Auth and sends everything else to the Rust API in `server/`.
 
 1. Create a Supabase project (pick the region nearest your school).
-2. Run `supabase/migrations/0001_init.sql` in the SQL editor.
+2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql`, in the SQL editor.
 3. Add a user under Authentication, then give it a school profile:
 
        insert into profiles (id, role, name, cls, roll, adm)
@@ -44,3 +44,17 @@ Teachers (`role = 'teacher'`, same `cls` as their students) and admins use the A
 | PATCH | `/staff/leaves/{id}` `{"status":"Approved"}` | teacher, admin |
 | POST | `/staff/tickets/{id}/solve` | teacher, admin |
 | PATCH | `/staff/fees/{id}` `{"status":"Paid"}` | admin |
+
+## Notifications
+In Expo Go the app shows a phone notification when it sees a new notice (it checks every 30 seconds while open).
+
+Push while the app is closed needs your own build, because Expo Go on Android does not support it:
+
+1. `npx eas-cli@latest init` (adds the project id to `app.json`).
+2. Add `android.package` (for example `in.yourschool.app`) to `app.json`.
+3. Android: create a Firebase project for that package, add `google-services.json` and set `android.googleServicesFile`, then upload the FCM V1 service account key with `npx eas-cli@latest credentials`.
+4. `npx @expo/agent-cli install expo-dev-client`, then `npx eas-cli@latest build --profile development --platform android`.
+
+The server sends a push when staff update a leave, complaint or fee, or post an announcement:
+`POST /staff/notices` `{"title":"School closed tomorrow"}` (a teacher reaches their class; an admin can add `"cls"` or omit it for everyone).
+Rows inserted directly in SQL do not send a push.

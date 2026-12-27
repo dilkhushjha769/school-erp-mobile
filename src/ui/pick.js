@@ -36,3 +36,24 @@ export async function takePhoto() {
     return null;
   }
 }
+
+// Square crop using the phone's own editor (not available on web).
+const editor = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], shape: 'oval', quality: 0.7 };
+const asFile = (r) => {
+  if (r.canceled) return null;
+  const a = r.assets[0];
+  return check({ name: a.fileName ?? 'profile.jpg', uri: a.uri, size: a.fileSize, mimeType: a.mimeType ?? 'image/jpeg' });
+};
+
+export async function chooseProfilePhoto() {
+  try { return asFile(await ImagePicker.launchImageLibraryAsync(editor)); }
+  catch { say('Could not open gallery', 'Please try again.'); return null; }
+}
+
+export async function takeProfilePhoto() {
+  try {
+    const { granted } = await ImagePicker.requestCameraPermissionsAsync();
+    if (!granted) { say('Camera is off', 'Allow camera in phone settings, or choose from gallery.'); return null; }
+    return asFile(await ImagePicker.launchCameraAsync(editor));
+  } catch { say('Camera not available', 'Choose from gallery instead.'); return null; }
+}
