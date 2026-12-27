@@ -1,10 +1,14 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Screen, Card, T, Chips, Badge, st } from '../../ui/kit';
+import { Screen, Card, T, Chips, Badge, Button, st } from '../../ui/kit';
 import { C, SUBJECTS } from '../../ui/theme';
 import { NOW, timetable } from '../../data';
+import { useStore } from '../../store';
+import { savePdf } from '../../ui/pdf';
+import { timetableHtml } from '../../ui/documentsHtml';
 
 export default function Timetable() {
+  const { profile } = useStore();
   const [day, setDay] = useState(NOW.day);
   const time = `${String(Math.floor(NOW.minutes / 60)).padStart(2, '0')}:${String(NOW.minutes % 60).padStart(2, '0')}`;
   return (
@@ -29,6 +33,7 @@ export default function Timetable() {
           </View>
         );
       })}
+      <Button icon="download-outline" title="Download PDF" onPress={() => savePdf(timetableHtml(profile.cls), 'Class timetable', true)} />
     </Screen>
   );
 }

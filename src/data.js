@@ -47,11 +47,16 @@ export const marks = {
 };
 export const MAX = 50;
 
+// Set to false once these are your school's real dates and timings (also used by the PDFs).
+export const SAMPLE_SCHEDULE = true;
 export const events = [
-  { date: 18, title: 'Annual sports day', type: 'Event' },
-  { date: 22, title: 'Parent teacher meeting', type: 'Meeting' },
-  { date: 25, title: 'Christmas', type: 'Holiday' },
-  { date: 28, title: 'Winter break begins', type: 'Holiday' },
+  { date: '2026-08-15', title: 'Independence Day', type: 'Holiday' },
+  { date: '2026-10-02', title: 'Gandhi Jayanti', type: 'Holiday' },
+  { date: '2026-12-18', title: 'Annual sports day', type: 'Event' },
+  { date: '2026-12-22', title: 'Parent teacher meeting', type: 'Meeting' },
+  { date: '2026-12-25', title: 'Christmas', type: 'Holiday' },
+  { date: '2026-12-28', title: 'Winter break begins', type: 'Holiday' },
+  { date: '2027-01-26', title: 'Republic Day', type: 'Holiday' },
 ];
 
 // Sample coordinates (Ludhiana). Replace with your school's real stops.

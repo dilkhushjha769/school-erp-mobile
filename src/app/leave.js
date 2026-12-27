@@ -10,7 +10,7 @@ import { NOW, events } from '../data';
 import { useStore } from '../store';
 
 const reasons = [['Sick', 'thermometer-outline'], ['Family', 'people-outline'], ['Function', 'gift-outline'], ['Other', 'ellipsis-horizontal']];
-const holidays = events.filter((e) => e.type === 'Holiday').map((e) => e.date);
+const holidays = events.filter((e) => e.type === 'Holiday' && e.date.startsWith('2026-12-')).map((e) => Number(e.date.slice(8)));
 const breakStart = 28;
 // 1 December 2026 is a Tuesday, so every 6th, 13th... is a Sunday.
 const schoolDay = (d) => d % 7 !== 6 && !holidays.includes(d) && d < breakStart;
