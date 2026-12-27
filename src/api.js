@@ -101,6 +101,7 @@ const post = async (path, fields = {}, file) => call(path, { method: 'POST', bod
 
 export const api = {
   state: () => call('/me/state'),
+  saveContact: (contact) => call('/me/profile', { method: 'PATCH', body: JSON.stringify(contact), type: 'application/json' }),
   savePhoto: (file) => post('/me/photo', {}, file),
   removePhoto: () => call('/me/photo', { method: 'DELETE' }),
   savePushToken: (token) => call('/me/push-token', { method: 'POST', body: JSON.stringify({ token }), type: 'application/json' }),

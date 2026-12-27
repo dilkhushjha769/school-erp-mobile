@@ -1,4 +1,5 @@
 // Illustrated subject objects with shading, drawn in code so they stay sharp at any size.
+import { memo } from 'react';
 import Svg, { Circle, Rect, Path, Ellipse, G, Text } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { SUBJECTS } from './theme';
@@ -71,7 +72,10 @@ const art = {
   ),
 };
 
-export default function SubjectArt({ subject, size = 36 }) {
+function SubjectArt({ subject, size = 36 }) {
   if (!art[subject]) return <Ionicons name={SUBJECTS[subject].icon} size={size * 0.65} color={SUBJECTS[subject].color} />;
   return <Svg width={size} height={size} viewBox="0 0 64 64" aria-hidden>{art[subject]}</Svg>;
 }
+
+// Many shapes per drawing: redraw only if the subject or size changes.
+export default memo(SubjectArt);

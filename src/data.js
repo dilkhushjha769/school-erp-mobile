@@ -102,3 +102,6 @@ export const classmates = [
   { name: 'Aarav Sharma', roll: '14', me: true }, { name: 'Diya Patel', roll: '8' }, { name: 'Harleen Kaur', roll: '11' },
   { name: 'Kabir Mehta', roll: '17' }, { name: 'Meera Joshi', roll: '19' }, { name: 'Rohan Gupta', roll: '24' },
 ];
+
+// Set EXPO_PUBLIC_SCHOOL_NAME in .env to show your school's name.
+export const SCHOOL_NAME = process.env.EXPO_PUBLIC_SCHOOL_NAME || 'Your School Name';

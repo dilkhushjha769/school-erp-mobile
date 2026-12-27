@@ -1,5 +1,5 @@
 // Shared state. Demo mode keeps it in memory; live mode saves through the Rust API and reloads.
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, View } from 'react-native';
 import * as data from './data';
 import { api, live, onSignOut, restore, signOut } from './api';
@@ -52,13 +52,19 @@ export function Store({ children }) {
   const version = useRef(0); // ignore answers that arrive after sign out
   const seen = useRef(null); // notice ids already on this phone
   const pushToken = useRef(null);
+  const last = useRef(''); // last server answer, to skip redraws when nothing changed
 
   const reload = useCallback(async () => {
     if (!live) return;
     const v = version.current;
     try {
-      const next = fromServer(await api.state());
+      const raw = await api.state();
       if (v !== version.current) return;
+      // The photo link is re-signed every time, so it is left out of the comparison.
+      const same = JSON.stringify({ ...raw, profile: { ...raw.profile, photo: undefined } });
+      if (same === last.current) return setError(null);
+      last.current = same;
+      const next = fromServer(raw);
       // Without remote push, raise a phone notification for anything new.
       if (seen.current && !pushToken.current) {
         next.notices.filter((n) => !n.read && !seen.current.has(n.id)).forEach((n) => notifyLocal(n.title, n.href));
@@ -77,7 +83,7 @@ export function Store({ children }) {
 
   useEffect(() => {
     if (!live) return;
-    onSignOut(() => { version.current += 1; seen.current = null; pushToken.current = null; setSchool(empty()); setError(null); setSuccess(null); setAuth('out'); });
+    onSignOut(() => { version.current += 1; seen.current = null; pushToken.current = null; last.current = ''; setSchool(empty()); setError(null); setSuccess(null); setAuth('out'); });
     restore().then((ok) => { setAuth(ok ? 'in' : 'out'); if (ok) reload(); })
       .catch(() => { setAuth('in'); setError('No internet connection'); });
     const sub = AppState.addEventListener('change', (state) => state === 'active' && reload());
@@ -119,6 +125,8 @@ export function Store({ children }) {
   };
 
   const actions = {
+    // Phone and blood group only; the server enforces the same.
+    saveContact: (contact) => act(() => set('profile', (p) => ({ ...p, ...contact })), () => api.saveContact(contact), 'Details saved', 'Saved on this phone (demo)', 'Updated in school records'),
     savePhoto: (file) => act(() => set('profile', (p) => ({ ...p, photo: file.uri })), () => api.savePhoto(file), 'Photo updated'),
     removePhoto: () => act(() => set('profile', (p) => ({ ...p, photo: undefined })), () => api.removePhoto()),
     logout: async () => {
@@ -161,9 +169,12 @@ export function Store({ children }) {
     reload,
   };
 
+  // Screens redraw only when their data changes, not when a spinner or tick appears.
+  const value = useMemo(() => ({ todos, ...school, ...actions }), [todos, school, reload]);
+
   const loading = auth === 'checking' || (auth === 'in' && !school.profile);
   return (
-    <Ctx.Provider value={{ todos, ...school, ...actions }}>
+    <Ctx.Provider value={value}>
       {auth === 'out' ? <Login onSignedIn={() => { setAuth('in'); reload(); }} /> : loading ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 32, backgroundColor: C.bg }}>
           {error ? (
