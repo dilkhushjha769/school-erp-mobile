@@ -7,6 +7,8 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 
 const phone = Platform.OS !== 'web';
+// Expo Go on Android fails when creating notification channels, so use its default channel there.
+const expoGoAndroid = Platform.OS === 'android' && isRunningInExpoGo();
 
 if (phone) {
   Notifications.setNotificationHandler({
@@ -15,8 +17,10 @@ if (phone) {
 }
 
 async function allowed() {
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('school', { name: 'School', importance: Notifications.AndroidImportance.HIGH });
+  if (Platform.OS === 'android' && !expoGoAndroid) {
+    // A channel problem must not stop the permission request.
+    await Notifications.setNotificationChannelAsync('school', { name: 'School', importance: Notifications.AndroidImportance.HIGH })
+      .catch((e) => console.warn('Notification channel:', e.message));
   }
   if ((await Notifications.getPermissionsAsync()).granted) return true;
   return (await Notifications.requestPermissionsAsync()).granted;
@@ -28,7 +32,7 @@ export async function registerForPush() {
   try {
     if (!(await allowed())) return null;
     const projectId = Constants.expoConfig?.extra?.eas?.projectId;
-    if ((isRunningInExpoGo() && Platform.OS === 'android') || !Device.isDevice || !projectId) return null;
+    if (expoGoAndroid || !Device.isDevice || !projectId) return null;
     const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
     console.log('Expo Push Token:', token);
     return token;
@@ -43,7 +47,7 @@ export async function notifyLocal(title, href) {
   try {
     await Notifications.scheduleNotificationAsync({
       content: { title, sound: 'default', data: { href } },
-      trigger: Platform.OS === 'android' ? { channelId: 'school' } : null,
+      trigger: Platform.OS === 'android' && !expoGoAndroid ? { channelId: 'school' } : null,
     });
   } catch {}
 }

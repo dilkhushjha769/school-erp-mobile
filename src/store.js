@@ -153,14 +153,13 @@ export function Store({ children }) {
     }, () => api.addTicket(ticket), `${ticket.kind} added`),
     readNotice: (id) => { patch('notices', id, { read: true }); if (live) api.readNotice(id).catch(() => {}); },
     readAll: () => { set('notices', (l) => l.map((x) => ({ ...x, read: true }))); if (live) api.readAll().catch(() => {}); },
-    signedIn: () => { setAuth('in'); reload(); },
     reload,
   };
 
   const loading = auth === 'checking' || (auth === 'in' && !school.profile);
   return (
     <Ctx.Provider value={{ todos, ...school, ...actions }}>
-      {auth === 'out' ? <Login /> : loading ? (
+      {auth === 'out' ? <Login onSignedIn={() => { setAuth('in'); reload(); }} /> : loading ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 32, backgroundColor: C.bg }}>
           {error ? (
             <>

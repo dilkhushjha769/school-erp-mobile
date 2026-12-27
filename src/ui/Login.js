@@ -4,12 +4,10 @@ import { T, Button } from './kit';
 import { C, F } from './theme';
 import Art from './Art';
 import { signIn } from '../api';
-import { useStore } from '../store';
 
 const input = { height: 52, borderRadius: 16, backgroundColor: C.card, paddingHorizontal: 16, fontFamily: F.r, fontSize: 15, color: C.ink };
 
-export default function Login() {
-  const { signedIn } = useStore();
+export default function Login({ onSignedIn }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
@@ -17,7 +15,7 @@ export default function Login() {
   const submit = async () => {
     if (!email.trim() || !password || busy) return;
     setBusy(true); setError(null);
-    try { await signIn(email.trim(), password); signedIn(); }
+    try { await signIn(email.trim(), password); onSignedIn(); }
     catch (e) { setError(e.message); setBusy(false); }
   };
   return (
