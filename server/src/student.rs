@@ -222,3 +222,22 @@ pub async fn remove_push_token(State(app): State<App>, user: User, Json(body): J
         .bind(body.token).bind(user.id).execute(&app.db).await?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+#[derive(serde::Deserialize)]
+pub struct Contact { phone: String, blood: String }
+
+/// The only details a student may change. Name, roll and admission number belong to the school.
+pub async fn update_profile(State(app): State<App>, user: User, Json(c): Json<Contact>) -> Result<StatusCode> {
+    user.student()?;
+    let (phone, blood) = (c.phone.trim(), c.blood.trim());
+    let digits = phone.chars().filter(char::is_ascii_digit).count();
+    if !(7..=15).contains(&digits) || phone.len() > 20 || !phone.chars().all(|c| c.is_ascii_digit() || " +-".contains(c)) {
+        return Err(ApiError::bad("Enter a valid phone number"));
+    }
+    if !["", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].contains(&blood) {
+        return Err(ApiError::bad("Choose a blood group"));
+    }
+    sqlx::query("update profiles set phone = $2, blood = $3 where id = $1")
+        .bind(user.id).bind(phone).bind(blood).execute(&app.db).await?;
+    Ok(StatusCode::NO_CONTENT)
+}

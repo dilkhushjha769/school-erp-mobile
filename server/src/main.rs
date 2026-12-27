@@ -42,6 +42,7 @@ async fn main() {
     let routes = Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/me/state", get(student::state))
+        .route("/me/profile", axum::routing::patch(student::update_profile))
         .route("/me/photo", post(student::set_photo).delete(student::remove_photo))
         .route("/me/push-token", post(student::save_push_token).delete(student::remove_push_token))
         .route("/staff/notices", post(staff::announce))

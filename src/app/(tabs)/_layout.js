@@ -18,7 +18,7 @@ export default function TabsLayout() {
   const { bottom } = useSafeAreaInsets();
   return (
     <Tabs screenOptions={{
-      lazy: false, headerShown: false, tabBarButton: (props) => <TabButton {...props} />, tabBarActiveTintColor: C.primary, tabBarInactiveTintColor: C.mute,
+      lazy: false, freezeOnBlur: true, headerShown: false, tabBarButton: (props) => <TabButton {...props} />, tabBarActiveTintColor: C.primary, tabBarInactiveTintColor: C.mute,
       tabBarLabelStyle: { fontFamily: F.m, fontSize: 11, marginTop: 2 },
       tabBarStyle: { borderTopColor: C.line, backgroundColor: C.card, height: 68 + bottom, paddingTop: 6, paddingBottom: 6 + bottom },
     }}>
