@@ -30,7 +30,7 @@ fn env(name: &str) -> String {
 async fn main() {
     tracing_subscriber::fmt().with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into())).init();
     let app = App {
-        db: PgPoolOptions::new().max_connections(10).acquire_timeout(Duration::from_secs(5))
+        db: PgPoolOptions::new().max_connections(10).acquire_timeout(Duration::from_secs(20))
             .connect(&env("DATABASE_URL")).await.expect("database connection"),
         http: reqwest::Client::builder().timeout(Duration::from_secs(30)).build().expect("http client"),
         supabase_url: env("SUPABASE_URL").trim_end_matches('/').to_owned(),
