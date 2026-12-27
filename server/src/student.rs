@@ -27,24 +27,33 @@ pub async fn state(State(app): State<App>, user: User) -> Result<Json<Value>> {
       'notices', coalesce((select json_agg(n) from (
           select id, type, title, href, action, read, created_at from notices where student_id = $1 order by created_at desc limit 50) n), '[]')
     )"#;
-    let mut body: Value = sqlx::query_scalar(sql).bind(user.id).fetch_one(&app.db).await?;
-    let photo: Option<String> = sqlx::query_scalar("select photo_path from profiles where id = $1")
-        .bind(user.id).fetch_one(&app.db).await?;
-    if let Some(path) = photo {
-        // A storage hiccup should hide the photo, not the whole app.
-        if let Ok(url) = app.link(&path, 86_400).await {
-            body["profile"]["photo"] = json!(url);
-            body["profile"]["photo_key"] = json!(path);
-        }
+    // The three lookups run side by side, so the app waits for the slowest one, not all of them.
+    let (body, photo, class) = tokio::join!(
+        sqlx::query_scalar::<_, Value>(sql).bind(user.id).fetch_one(&app.db),
+        photo(&app, user.id),
+        class_data(&app, user.id, &user.cls),
+    );
+    let mut body = body?;
+    if let Some((path, url)) = photo? {
+        body["profile"]["photo"] = json!(url);
+        body["profile"]["photo_key"] = json!(path);
     }
     // Kept separate so the rest of the app still loads if migration 0003 has not been run.
-    match class_data(&app, user.id, &user.cls).await {
+    match class {
         Ok(data) => {
             for (key, value) in data.as_object().into_iter().flatten() { body[key] = value.clone(); }
         }
         Err(e) => tracing::warn!("class data unavailable (run 0003_classes.sql?): {e}"),
     }
     Ok(Json(body))
+}
+
+async fn photo(app: &App, student: Uuid) -> sqlx::Result<Option<(String, String)>> {
+    let path: Option<String> = sqlx::query_scalar("select photo_path from profiles where id = $1")
+        .bind(student).fetch_one(&app.db).await?;
+    let Some(path) = path else { return Ok(None) };
+    // A storage hiccup should hide the photo, not the whole app.
+    Ok(app.link(&path, 86_400).await.ok().map(|url| (path, url)))
 }
 
 async fn class_data(app: &App, student: Uuid, cls: &str) -> sqlx::Result<Value> {
