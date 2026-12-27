@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { C, F, SUBJECTS } from './theme';
 import Icon, { FEATURES } from './Icon';
+import SubjectArt from './SubjectArt';
 import { Appear } from './motion';
 
 export const T = ({ style, s = 15, w = 'r', c = C.ink, ...p }) => (
@@ -45,7 +46,7 @@ export const Badge = ({ subject, size = 44 }) => {
   const s = SUBJECTS[subject];
   return (
     <View style={{ width: size, height: size, borderRadius: size / 3, backgroundColor: s.tint, alignItems: 'center', justifyContent: 'center' }}>
-      <Ionicons name={s.icon} size={size / 2} color={s.color} />
+      <SubjectArt subject={subject} size={size * 0.82} />
     </View>
   );
 };

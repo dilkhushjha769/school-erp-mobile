@@ -13,7 +13,7 @@ Scan the QR code with Expo Go (it must support this project's Expo SDK 58), or p
 
 ## Before launch
 - Password reset and account creation
-- Timetable, attendance, marks, events, bus and the assignment list are still sample data
+- Timetable, attendance, marks, events and bus are still sample data
 - NOW in data.js is a fixed demo time; use the real clock
 - Month.js is set to December 2026; make it follow the date
 - Bus screen: real 3D map, but movement is simulated, the route is straight lines and stop coordinates are samples (`src/data.js`)
@@ -24,7 +24,7 @@ Scan the QR code with Expo Go (it must support this project's Expo SDK 58), or p
 The app signs in with Supabase Auth and sends everything else to the Rust API in `server/`.
 
 1. Create a Supabase project (pick the region nearest your school).
-2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql`, in the SQL editor.
+2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql` and `0003_classes.sql`, in the SQL editor.
 3. Add a user under Authentication, then give it a school profile:
 
        insert into profiles (id, role, name, cls, roll, adm)
@@ -58,3 +58,10 @@ Push while the app is closed needs your own build, because Expo Go on Android do
 The server sends a push when staff update a leave, complaint or fee, or post an announcement:
 `POST /staff/notices` `{"title":"School closed tomorrow"}` (a teacher reaches their class; an admin can add `"cls"` or omit it for everyone).
 Rows inserted directly in SQL do not send a push.
+
+## Classes, homework and quizzes
+`supabase/seed_class_8b.sql` adds sample content. Staff can add more through the API (an admin also sends `"cls"`):
+
+    POST /staff/homework                 {"subject":"math","title":"Exercise 3.1","due_on":"2027-01-12"}
+    POST /staff/quizzes                  {"subject":"math","title":"Unit quiz","held_on":"2027-01-15","max":20}
+    POST /staff/quizzes/{id}/scores      {"roll":"14","score":18}

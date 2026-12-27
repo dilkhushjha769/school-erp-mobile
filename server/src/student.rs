@@ -37,7 +37,32 @@ pub async fn state(State(app): State<App>, user: User) -> Result<Json<Value>> {
             body["profile"]["photo_key"] = json!(path);
         }
     }
+    // Kept separate so the rest of the app still loads if migration 0003 has not been run.
+    match class_data(&app, user.id, &user.cls).await {
+        Ok(data) => {
+            for (key, value) in data.as_object().into_iter().flatten() { body[key] = value.clone(); }
+        }
+        Err(e) => tracing::warn!("class data unavailable (run 0003_classes.sql?): {e}"),
+    }
     Ok(Json(body))
+}
+
+async fn class_data(app: &App, student: Uuid, cls: &str) -> sqlx::Result<Value> {
+    // Classmates get name and roll only, never contact details.
+    let sql = r#"select json_build_object(
+      'classes', coalesce((select json_agg(c) from (
+          select subject as id, teacher, room, topic, done, total from class_subjects where cls = $2 order by subject) c), '[]'),
+      'homework', coalesce((select json_agg(h) from (
+          select id, subject, title, due_on from homework where cls = $2 order by due_on) h), '[]'),
+      'quizzes', coalesce((select json_agg(q) from (
+          select z.id, z.subject, z.title, z.held_on, z.max_score as max, s.score
+          from quizzes z left join quiz_scores s on s.quiz_id = z.id and s.student_id = $1
+          where z.cls = $2 order by z.held_on desc) q), '[]'),
+      'classmates', coalesce((select json_agg(m) from (
+          select name, roll, id = $1 as me from profiles where role = 'student' and cls = $2 and cls <> ''
+          order by length(roll), roll, name) m), '[]')
+    )"#;
+    sqlx::query_scalar(sql).bind(student).bind(cls).fetch_one(&app.db).await
 }
 
 pub async fn add_document(State(app): State<App>, user: User, Path(kind): Path<String>, form: Multipart) -> Result<StatusCode> {

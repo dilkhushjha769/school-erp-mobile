@@ -24,7 +24,11 @@ const fromServer = (s) => ({
   leaves: s.leaves.map((l) => ({ ...l, label: l.from_date === l.to_date ? shortDate(l.from_date) : `${shortDate(l.from_date)} to ${shortDate(l.to_date)}` })),
   tickets: s.tickets,
   notices: s.notices.map((n) => ({ ...n, time: new Date(n.created_at).toDateString() === today() ? 'Today' : shortDate(n.created_at) })),
-  assignments: data.assignments.map((a) => {
+  classes: s.classes ?? [],
+  classmates: s.classmates ?? [],
+  quizzes: (s.quizzes ?? []).map((q) => ({ ...q, date: shortDate(q.held_on), score: q.score ?? undefined })),
+  // Before migration 0003 the server sends no homework, so the sample list stays.
+  assignments: (s.homework?.map((h) => ({ ...h, due: new Date(h.due_on).toDateString() === today() ? 'Today' : shortDate(h.due_on) })) ?? data.assignments).map((a) => {
     const w = s.submissions[a.id];
     return { ...a, done: !!w, file: w ?? undefined, grade: w?.grade ?? undefined };
   }),
@@ -33,8 +37,9 @@ const fromServer = (s) => ({
 const demo = () => ({
   profile: data.student, fees: data.fees, docs: {}, leaves: data.leaves,
   tickets: data.tickets, notices: data.notices, assignments: data.assignments,
+  classes: data.classes.map((c) => ({ ...c, room: c.id === 'sci' ? 'Lab 1' : c.id === 'comp' ? 'Lab 2' : 'Room 12' })), quizzes: data.quizzes, classmates: data.classmates,
 });
-const empty = () => ({ profile: null, fees: [], docs: {}, leaves: [], tickets: [], notices: [], assignments: [] });
+const empty = () => ({ profile: null, fees: [], docs: {}, leaves: [], tickets: [], notices: [], assignments: [], classes: [], quizzes: [], classmates: [] });
 
 export function Store({ children }) {
   const [todos, setTodos] = useState(data.todos);

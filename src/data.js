@@ -90,3 +90,15 @@ export const notices = [
   { id: 'n4', type: 'event', title: 'Sports day on 18 Dec', time: 'Yesterday', href: '/calendar?focus=18', action: 'View', read: false },
   { id: 'n5', type: 'leave', title: 'Sick leave approved', time: '4 Dec', href: '/leave?focus=l1', action: 'View', read: true },
 ];
+
+export const quizzes = [
+  { id: 'q1', subject: 'math', title: 'Equations quiz', date: '21 Dec', max: 20 },
+  { id: 'q2', subject: 'math', title: 'Squares and roots', date: '4 Dec', max: 20, score: 17 },
+  { id: 'q3', subject: 'sci', title: 'Force quiz', date: '9 Dec', max: 20, score: 15 },
+  { id: 'q4', subject: 'eng', title: 'Grammar quiz', date: '7 Dec', max: 10, score: 9 },
+  { id: 'q5', subject: 'comp', title: 'HTML basics', date: '23 Dec', max: 10 },
+];
+export const classmates = [
+  { name: 'Aarav Sharma', roll: '14', me: true }, { name: 'Diya Patel', roll: '8' }, { name: 'Harleen Kaur', roll: '11' },
+  { name: 'Kabir Mehta', roll: '17' }, { name: 'Meera Joshi', roll: '19' }, { name: 'Rohan Gupta', roll: '24' },
+];

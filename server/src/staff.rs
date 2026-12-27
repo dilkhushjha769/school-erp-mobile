@@ -92,3 +92,69 @@ pub async fn announce(State(app): State<App>, user: User, Json(a): Json<Announce
     app.push(sent.into_iter().map(|student| Message { student, title: title.to_owned(), href: "/notifications".into() }).collect());
     Ok(StatusCode::CREATED)
 }
+
+const SUBJECTS: [&str; 6] = ["math", "sci", "eng", "sst", "comp", "pun"];
+
+/// A teacher writes only to their own class; an admin must name one.
+fn target_class(user: &User, cls: Option<String>) -> Result<String> {
+    let cls = if user.role == "admin" { cls.unwrap_or_default() } else { user.cls.clone() };
+    if cls.is_empty() { return Err(ApiError::bad("Choose a class")); }
+    Ok(cls)
+}
+
+fn check_work(subject: &str, title: &str) -> Result<()> {
+    if !SUBJECTS.contains(&subject) || title.trim().is_empty() || title.chars().count() > 100 {
+        return Err(ApiError::bad("Check the subject and title"));
+    }
+    Ok(())
+}
+
+async fn tell_class(app: &App, cls: &str, kind: &str, title: String, href: String) -> Result<()> {
+    let sent: Vec<Uuid> = sqlx::query_scalar("insert into notices (student_id, type, title, href)
+            select id, $1, $2, $3 from profiles where role = 'student' and cls = $4 returning student_id")
+        .bind(kind).bind(&title).bind(&href).bind(cls).fetch_all(&app.db).await?;
+    app.push(sent.into_iter().map(|student| Message { student, title: title.clone(), href: href.clone() }).collect());
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct NewHomework { subject: String, title: String, due_on: chrono::NaiveDate, cls: Option<String> }
+
+pub async fn add_homework(State(app): State<App>, user: User, Json(h): Json<NewHomework>) -> Result<StatusCode> {
+    user.allow(&STAFF)?;
+    check_work(&h.subject, &h.title)?;
+    let cls = target_class(&user, h.cls)?;
+    let id: String = sqlx::query_scalar("insert into homework (cls, subject, title, due_on) values ($1, $2, $3, $4) returning id")
+        .bind(&cls).bind(&h.subject).bind(h.title.trim()).bind(h.due_on).fetch_one(&app.db).await?;
+    tell_class(&app, &cls, "work", format!("New homework: {}", h.title.trim()), format!("/assignments?focus={id}")).await?;
+    Ok(StatusCode::CREATED)
+}
+
+#[derive(Deserialize)]
+pub struct NewQuiz { subject: String, title: String, held_on: chrono::NaiveDate, max: i32, cls: Option<String> }
+
+pub async fn add_quiz(State(app): State<App>, user: User, Json(q): Json<NewQuiz>) -> Result<(StatusCode, Json<Value>)> {
+    user.allow(&STAFF)?;
+    check_work(&q.subject, &q.title)?;
+    if !(1..=1000).contains(&q.max) { return Err(ApiError::bad("Check the maximum score")); }
+    let cls = target_class(&user, q.cls)?;
+    let id: Uuid = sqlx::query_scalar("insert into quizzes (cls, subject, title, held_on, max_score) values ($1, $2, $3, $4, $5) returning id")
+        .bind(&cls).bind(&q.subject).bind(q.title.trim()).bind(q.held_on).bind(q.max).fetch_one(&app.db).await?;
+    tell_class(&app, &cls, "event", format!("New quiz: {}", q.title.trim()), format!("/class?id={}&tab=Quizzes", q.subject)).await?;
+    Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
+}
+
+#[derive(Deserialize)]
+pub struct Score { roll: String, score: i32 }
+
+/// Scores by roll number for one quiz.
+pub async fn set_score(State(app): State<App>, user: User, Path(id): Path<Uuid>, Json(s): Json<Score>) -> Result<StatusCode> {
+    user.allow(&STAFF)?;
+    let done = sqlx::query("insert into quiz_scores (quiz_id, student_id, score)
+            select z.id, p.id, $3 from quizzes z join profiles p on p.cls = z.cls and p.role = 'student' and p.roll = $2
+            where z.id = $1 and $3 between 0 and z.max_score and ($4 or z.cls = $5)
+            on conflict (quiz_id, student_id) do update set score = excluded.score")
+        .bind(id).bind(&s.roll).bind(s.score).bind(user.role == "admin").bind(&user.cls).execute(&app.db).await?;
+    if done.rows_affected() == 0 { return Err(ApiError::missing()); }
+    Ok(StatusCode::NO_CONTENT)
+}
