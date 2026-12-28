@@ -4,6 +4,8 @@ export const EVENT_LOOK = { Event: ['#3546D0', '#E9ECFC'], Meeting: ['#B86E00', 
 // month is 0-11
 export const iso = (year, month, day) => `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 
+export const dayIso = (d) => iso(d.getFullYear(), d.getMonth(), d.getDate());
+
 // Day numbers laid out in weeks starting Monday, with null blanks.
 export function monthCells(year, month) {
   const blanks = (new Date(year, month, 1).getDay() + 6) % 7;

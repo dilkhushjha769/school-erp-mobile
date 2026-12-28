@@ -1,3 +1,4 @@
+mod attendance;
 mod auth;
 mod error;
 mod files;
@@ -19,11 +20,20 @@ pub struct App {
     supabase_url: String,
     secret_key: String,
     push_url: String,
+    timezone: String,
+    camera_key: Option<String>,
+    gemini_key: Option<String>,
+    gemini_model: String,
+    gemini_url: String,
     keys: Arc<RwLock<auth::Keys>>,
 }
 
 fn env(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("set {name} (see server/.env.example)"))
+}
+
+fn optional(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.is_empty())
 }
 
 #[tokio::main]
@@ -39,11 +49,25 @@ async fn main() {
         supabase_url: env("SUPABASE_URL").trim_end_matches('/').to_owned(),
         secret_key: env("SUPABASE_SECRET_KEY"),
         push_url: std::env::var("EXPO_PUSH_URL").unwrap_or_else(|_| "https://exp.host/--/api/v2/push/send".into()),
+        timezone: optional("SCHOOL_TZ").unwrap_or_else(|| "Asia/Kolkata".into()),
+        camera_key: optional("CAMERA_KEY").filter(|k| k.len() >= 16),
+        gemini_key: optional("GEMINI_API_KEY"),
+        gemini_model: optional("GEMINI_MODEL").unwrap_or_else(|| "gemini-3.8-flash".into()),
+        gemini_url: optional("GEMINI_URL").unwrap_or_else(|| "https://generativelanguage.googleapis.com/v1beta/models".into()),
         keys: Arc::default(),
     };
 
     let routes = Router::new()
         .route("/health", get(|| async { "ok" }))
+        .route("/me", get(attendance::me))
+        .route("/staff/classes", get(attendance::classes))
+        .route("/staff/attendance", get(attendance::roster).put(attendance::save))
+        .route("/staff/attendance/schedule", axum::routing::put(attendance::set_schedule))
+        .route("/staff/attendance/register", post(attendance::read_register))
+        .route("/staff/attendance/camera", post(attendance::camera_start))
+        .route("/staff/attendance/camera/{id}", get(attendance::camera_status))
+        .route("/camera/jobs", get(attendance::camera_next))
+        .route("/camera/jobs/{id}", post(attendance::camera_result))
         .route("/me/state", get(student::state))
         .route("/me/profile", axum::routing::patch(student::update_profile))
         .route("/me/photo", post(student::set_photo).delete(student::remove_photo))

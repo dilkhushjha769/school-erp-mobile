@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, View } from 'react-native';
 import * as data from './data';
-import { api, live, onSignOut, restore, signOut } from './api';
+import { api, keep, live, onSignOut, restore, signOut } from './api';
 import { Success } from './ui/motion';
 import { say } from './ui/pick';
 import { notifyLocal, registerForPush } from './ui/push';
@@ -18,6 +18,8 @@ const shortDate = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'num
 
 // Server rows -> the shapes the screens use.
 const fromServer = (s) => ({
+  role: 'student',
+  attendance: s.attendance ?? {},
   profile: s.profile,
   fees: s.fees,
   docs: s.docs,
@@ -35,14 +37,17 @@ const fromServer = (s) => ({
 });
 
 const demo = () => ({
+  role: 'student',
+  attendance: Object.fromEntries(Object.entries(data.attendance).map(([d, v]) => [`2026-12-${d.padStart(2, '0')}`, v])),
   profile: data.student, fees: data.fees, docs: {}, leaves: data.leaves,
   tickets: data.tickets, notices: data.notices, assignments: data.assignments,
   classes: data.classes.map((c) => ({ ...c, room: c.id === 'sci' ? 'Lab 1' : c.id === 'comp' ? 'Lab 2' : 'Room 12' })), quizzes: data.quizzes, classmates: data.classmates,
 });
-const empty = () => ({ profile: null, fees: [], docs: {}, leaves: [], tickets: [], notices: [], assignments: [], classes: [], quizzes: [], classmates: [] });
+const empty = () => ({ role: 'student', attendance: {}, profile: null, fees: [], docs: {}, leaves: [], tickets: [], notices: [], assignments: [], classes: [], quizzes: [], classmates: [] });
 
 export function Store({ children }) {
   const [todos, setTodos] = useState(data.todos);
+  const loaded = useRef(false); // do not save the list before the saved one is read
   const [school, setSchool] = useState(live ? empty : demo);
   const [auth, setAuth] = useState(live ? 'checking' : 'in');
   const [error, setError] = useState(null);
@@ -53,11 +58,22 @@ export function Store({ children }) {
   const seen = useRef(null); // notice ids already on this phone
   const pushToken = useRef(null);
   const last = useRef(''); // last server answer, to skip redraws when nothing changed
+  const who = useRef(null); // { name, role, cls } of the signed-in person
+
+  useEffect(() => { keep.get('todos').then((l) => { if (l) setTodos(l); loaded.current = true; }); }, []);
+  useEffect(() => { if (loaded.current) keep.set('todos', todos); }, [todos]);
 
   const reload = useCallback(async () => {
     if (!live) return;
     const v = version.current;
     try {
+      // Servers from before the teacher panel have no /me; they only serve students.
+      who.current ??= await api.me().catch((e) => { if (e.status === 404) return { role: 'student' }; throw e; });
+      if (v !== version.current) return;
+      if (who.current.role !== 'student') {
+        setSchool((old) => (old.role === who.current.role ? old : { ...empty(), role: who.current.role, profile: who.current }));
+        return setError(null);
+      }
       const raw = await api.state();
       if (v !== version.current) return;
       // The photo link is re-signed every time, so it is left out of the comparison.
@@ -83,7 +99,7 @@ export function Store({ children }) {
 
   useEffect(() => {
     if (!live) return;
-    onSignOut(() => { version.current += 1; seen.current = null; pushToken.current = null; last.current = ''; setSchool(empty()); setError(null); setSuccess(null); setAuth('out'); });
+    onSignOut(() => { version.current += 1; seen.current = null; pushToken.current = null; last.current = ''; who.current = null; setTodos([]); setSchool(empty()); setError(null); setSuccess(null); setAuth('out'); });
     restore().then((ok) => { setAuth(ok ? 'in' : 'out'); if (ok) reload(); })
       .catch(() => { setAuth('in'); setError('No internet connection'); });
     const sub = AppState.addEventListener('change', (state) => state === 'active' && reload());
@@ -134,8 +150,16 @@ export function Store({ children }) {
       if (pushToken.current) await api.removePushToken(pushToken.current).catch(() => {});
       await signOut();
     },
+    celebrate,
+    // Demo only: try the teacher panel without a server.
+    setDemoRole: (role) => { if (!live) set('role', () => role); },
+    demoMark: (date, status) => { if (!live) set('attendance', (a) => ({ ...a, [date]: status })); },
+    removeTodo: (id) => setTodos((l) => l.filter((x) => x.id !== id)),
+    restoreTodo: (todo) => setTodos((l) => [todo, ...l]),
+    starTodo: (id) => setTodos((l) => l.map((x) => (x.id === id ? { ...x, star: !x.star } : x))),
+    clearDone: () => setTodos((l) => l.filter((x) => !x.done)),
     toggleTodo: (id) => setTodos((l) => l.map((x) => (x.id === id ? { ...x, done: !x.done } : x))),
-    addTodo: (text) => setTodos((l) => [{ id: String(Date.now()), text, done: false }, ...l]),
+    addTodo: (text) => setTodos((l) => [{ id: String(Date.now()), text: text.slice(0, 80), done: false }, ...l].slice(0, 30)),
     submitAssignment: (id, file) => act(() => {
       patch('assignments', id, { done: true, file });
       notify('work', `${school.assignments.find((x) => x.id === id).title} added`, `/assignments?focus=${id}`);

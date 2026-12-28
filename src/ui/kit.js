@@ -11,7 +11,7 @@ export const T = ({ style, s = 15, w = 'r', c = C.ink, ...p }) => (
   <Text style={[{ fontFamily: F[w], fontSize: s, color: c }, style]} {...p} />
 );
 
-export function Screen({ title, back, right, children }) {
+export function Screen({ title, back, right, footer, children }) {
   return (
     <SafeAreaView style={st.screen} edges={['top']}>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
@@ -30,6 +30,7 @@ export function Screen({ title, back, right, children }) {
         )}
         <Appear style={{ gap: 12 }}>{children}</Appear>
       </ScrollView>
+      {footer}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

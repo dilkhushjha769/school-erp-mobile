@@ -13,7 +13,7 @@ const Arrow = ({ icon, label, onPress }) => (
 );
 
 // Shows the demo month unless year and month are given. Pass onPrev/onNext to navigate.
-export default function Month({ year = NOW.year, month = 11, cell, selected, onSelect, nav, onPrev, onNext }) {
+export default function Month({ year = NOW.year, month = 11, cell, selected = NOW.date, onSelect, nav, onPrev, onNext }) {
   const name = MONTHS[month];
   return (
     <Card style={{ padding: 10 }}>
@@ -32,7 +32,7 @@ export default function Month({ year = NOW.year, month = 11, cell, selected, onS
             <Pressable key={i} disabled={!d || !onSelect} onPress={() => onSelect(d)} accessibilityLabel={d ? `${d} ${name}${m?.label ? `, ${m.label}` : ''}` : undefined}
               style={{ width: '14.28%', height: 44, alignItems: 'center', justifyContent: 'center' }}>
               <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: m?.bg,
-                borderWidth: 2, borderColor: d && d === (selected ?? NOW.date) ? C.ink : 'transparent' }}>
+                borderWidth: 2, borderColor: d && d === selected ? C.ink : 'transparent' }}>
                 <T s={13} w={m ? 'b' : 'r'} c={m?.fg ?? (i % 7 > 4 ? C.mute : C.ink)}>{d}</T>
               </View>
             </Pressable>

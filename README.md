@@ -17,14 +17,14 @@ Scan the QR code with Expo Go (it must support this project's Expo SDK 58), or p
 - NOW in data.js is a fixed demo time; use the real clock
 - Month.js is set to December 2026; make it follow the date
 - Bus screen: real 3D map, but movement is simulated, the route is straight lines and stop coordinates are samples (`src/data.js`)
-- Teacher and admin screens
+- Admin screens (teachers have attendance only so far)
 - Fees: online payment is demo-only and hidden with a real backend; connect a payment gateway and verify payments on the server
 
 ## Backend (Rust + Supabase)
 The app signs in with Supabase Auth and sends everything else to the Rust API in `server/`.
 
 1. Create a Supabase project (pick the region nearest your school).
-2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql` and `0003_classes.sql`, in the SQL editor.
+2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql` and `0003_classes.sql` and `0004_attendance.sql`, in the SQL editor.
 3. Add a user under Authentication, then give it a school profile:
 
        insert into profiles (id, role, name, cls, roll, adm)
@@ -34,7 +34,22 @@ The app signs in with Supabase Auth and sends everything else to the Rust API in
 5. `cd server && set -a && . ./.env && set +a && cargo run --release`
 6. In the project root, `cp .env.example .env`, fill it in, then `npx expo start -c`.
 
-Teachers (`role = 'teacher'`, same `cls` as their students) and admins use the API; there is no teacher screen yet.
+Teachers (`role = 'teacher'`) get the teacher panel when they sign in. Give each one the classes they are in charge of:
+
+    insert into class_incharge (teacher_id, cls) values ('TEACHER-UUID', 'Class 8 B');
+
+The other teacher endpoints (inbox, notices, homework, quizzes) still use the class on the teacher's profile.
+
+**After any change in `server/`, deploy the server again.** An old server answers new app features with 404.
+
+## Attendance
+Teachers mark their own classes, today or up to 6 days back, in one of three ways. They always check and press Save.
+
+- **Manual**: "All present", then change the exceptions.
+- **Register photo**: Gemini reads the paper register. Needs `GEMINI_API_KEY` on the server. The photo is sent to Google and not stored by the school server.
+- **Camera**, on demand or at a fixed time: needs `CAMERA_KEY` on the server and the program in [`bridge/`](bridge/README.md) on a school computer.
+
+Without a server, "Open teacher panel (demo)" on the Profile tab shows the screens with sample results.
 
 | Method | Path | Who |
 |---|---|---|

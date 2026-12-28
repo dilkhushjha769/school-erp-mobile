@@ -1,5 +1,7 @@
 import { Pressable } from 'react-native';
 import { Tabs } from 'expo-router/js-tabs';
+import { Redirect } from 'expo-router';
+import { useStore } from '../../store';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, F } from '../../ui/theme';
 import TabIcon from '../../ui/TabIcon';
@@ -16,6 +18,8 @@ const TabButton = ({ children, style, ref, href, android_ripple, pressColor, pre
 
 export default function TabsLayout() {
   const { bottom } = useSafeAreaInsets();
+  const { role } = useStore();
+  if (role !== 'student') return <Redirect href="/teacher" />;
   return (
     <Tabs screenOptions={{
       lazy: false, freezeOnBlur: true, headerShown: false, tabBarButton: (props) => <TabButton {...props} />, tabBarActiveTintColor: C.primary, tabBarInactiveTintColor: C.mute,

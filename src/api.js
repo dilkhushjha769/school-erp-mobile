@@ -15,6 +15,12 @@ const vault = {
   clear: async () => (web ? globalThis.localStorage?.removeItem('session') : SecureStore.deleteItemAsync('session')),
 };
 
+// Small values kept on this phone.
+export const keep = {
+  get: async (key) => { try { return JSON.parse(web ? globalThis.localStorage?.getItem(key) : await SecureStore.getItemAsync(key)); } catch { return null; } },
+  set: async (key, v) => { try { const s = JSON.stringify(v); if (web) globalThis.localStorage?.setItem(key, s); else await SecureStore.setItemAsync(key, s); } catch {} },
+};
+
 let session = null;
 let onSignedOut = () => {};
 export const onSignOut = (fn) => { onSignedOut = fn; };
@@ -80,7 +86,13 @@ async function call(path, { method = 'GET', body, type } = {}) {
   const r = body ? await send(method, `${API}${path}`, headers, body) : await get(method, `${API}${path}`, headers);
   if (r.status === 401) await signOut();
   const { data } = r;
-  if (r.status < 200 || r.status >= 300) throw new Error(data?.error ?? `Something went wrong (${r.status})`);
+  if (r.status < 200 || r.status >= 300) {
+    // Our server always explains itself. A bare 404 means it is older than the app.
+    const message = data?.error ?? (r.status === 404 ? 'The school server is out of date. Ask the office to update it.' : `Something went wrong (${r.status})`);
+    const error = new Error(message);
+    error.status = r.status;
+    throw error;
+  }
   // A successful GET without data means this address is not the school API.
   if (method === 'GET' && !data) throw new Error('Wrong server address. Check EXPO_PUBLIC_API_URL.');
   return data;
@@ -99,7 +111,17 @@ async function form(fields, file) {
 
 const post = async (path, fields = {}, file) => call(path, { method: 'POST', body: await form(fields, file) });
 
+const sendJson = (path, method, value) => call(path, { method, body: JSON.stringify(value), type: 'application/json' });
+
 export const api = {
+  me: () => call('/me'),
+  staffClasses: () => call('/staff/classes'),
+  roster: (cls, date) => call(`/staff/attendance?cls=${encodeURIComponent(cls)}&date=${date}`),
+  saveAttendance: (sheet) => sendJson('/staff/attendance', 'PUT', sheet),
+  readRegister: (cls, date, file) => post('/staff/attendance/register', { cls, date }, file),
+  setSchedule: (cls, time) => sendJson('/staff/attendance/schedule', 'PUT', { cls, time }),
+  cameraStart: (cls) => sendJson('/staff/attendance/camera', 'POST', { cls }),
+  cameraStatus: (id) => call(`/staff/attendance/camera/${id}`),
   state: () => call('/me/state'),
   saveContact: (contact) => call('/me/profile', { method: 'PATCH', body: JSON.stringify(contact), type: 'application/json' }),
   savePhoto: (file) => post('/me/photo', {}, file),

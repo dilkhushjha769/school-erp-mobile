@@ -20,7 +20,7 @@ const Row = ({ icon, label, value }) => (
 );
 
 export default function Profile() {
-  const { profile: student, savePhoto, removePhoto, saveContact, logout } = useStore();
+  const { profile: student, savePhoto, removePhoto, saveContact, logout, setDemoRole } = useStore();
   const [sheet, setSheet] = useState(false);
   const [edit, setEdit] = useState(null); // { phone, blood } while editing
   const digits = edit?.phone.replace(/\D/g, '').length;
@@ -81,7 +81,9 @@ export default function Profile() {
         )}
       </Card>
 
-      {live && <Button icon="log-out-outline" title="Sign out" onPress={logout} />}
+      {live
+        ? <Button icon="log-out-outline" title="Sign out" onPress={logout} />
+        : <Button icon="swap-horizontal" title="Open teacher panel (demo)" onPress={() => setDemoRole('teacher')} />}
       <PhotoSheet open={sheet} photo={student.photo} onClose={() => setSheet(false)} onPhoto={savePhoto} onRemove={removePhoto} />
     </Screen>
   );

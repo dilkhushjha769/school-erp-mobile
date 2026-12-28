@@ -1,0 +1,5 @@
+config.json
+faces/
+models/
+test*.jpg
+__pycache__/

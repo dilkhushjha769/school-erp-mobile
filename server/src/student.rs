@@ -28,10 +28,12 @@ pub async fn state(State(app): State<App>, user: User) -> Result<Json<Value>> {
           select id, type, title, href, action, read, created_at from notices where student_id = $1 order by created_at desc limit 50) n), '[]')
     )"#;
     // The three lookups run side by side, so the app waits for the slowest one, not all of them.
-    let (body, photo, class) = tokio::join!(
+    let (body, photo, class, attendance) = tokio::join!(
         sqlx::query_scalar::<_, Value>(sql).bind(user.id).fetch_one(&app.db),
         photo(&app, user.id),
         class_data(&app, user.id, &user.cls),
+        sqlx::query_scalar::<_, Value>("select coalesce(json_object_agg(on_date, status), '{}') from attendance
+            where student_id = $1 and on_date > current_date - 400").bind(user.id).fetch_one(&app.db),
     );
     let mut body = body?;
     if let Some((path, url)) = photo? {
@@ -44,6 +46,10 @@ pub async fn state(State(app): State<App>, user: User) -> Result<Json<Value>> {
             for (key, value) in data.as_object().into_iter().flatten() { body[key] = value.clone(); }
         }
         Err(e) => tracing::warn!("class data unavailable (run 0003_classes.sql?): {e}"),
+    }
+    match attendance {
+        Ok(days) => body["attendance"] = days,
+        Err(e) => tracing::warn!("attendance unavailable (run 0004_attendance.sql?): {e}"),
     }
     Ok(Json(body))
 }

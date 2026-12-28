@@ -1,0 +1,50 @@
+// Teacher panel data. Live: the school server. Demo: sample classes kept in memory.
+import { api, live } from './api';
+import * as data from './data';
+
+export const today = () => (live ? new Date() : new Date(data.NOW.year, 11, data.NOW.date));
+
+const names = (list) => list.map(([name, roll]) => ({ id: roll, name, roll }));
+const rosters = {
+  'Class 8 B': names(data.classmates.map((m) => [m.name, m.roll]).sort((a, b) => a[1] - b[1])),
+  'Class 7 A': names([['Anaya Singh', '2'], ['Dev Malhotra', '5'], ['Ishaan Verma', '9'], ['Sara Khan', '12'], ['Vivaan Arora', '21']]),
+};
+const sheets = {}; // "cls|date" -> { id: status }
+const times = {}; // cls -> "HH:MM"
+const sample = (cls) => rosters[cls].map((s, i) => ({ student_id: s.id, status: i === 2 ? 'A' : 'P' }));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const demo = {
+  classes: async (date) => Object.entries(rosters).map(([cls, list]) => {
+    const marks = Object.values(sheets[`${cls}|${date}`] ?? {});
+    return { cls, auto: times[cls], students: list.length, marked: marks.length, present: marks.filter((v) => v !== 'A').length };
+  }),
+  roster: async (cls, date) => ({ auto: times[cls], students: (rosters[cls] ?? []).map((s) => ({ ...s, status: sheets[`${cls}|${date}`]?.[s.id] })) }),
+  schedule: async (cls, time) => { times[cls] = time; },
+  save: async ({ cls, date, marks }) => { sheets[`${cls}|${date}`] = Object.fromEntries(marks.map((m) => [m.student_id, m.status])); },
+  register: async (cls) => { await wait(900); return sample(cls); },
+  camera: async (cls) => { await wait(1800); return { present: sample(cls).filter((m) => m.status === 'P').map((m) => m.student_id), faces: rosters[cls].length - 1 }; },
+};
+
+const real = {
+  classes: () => api.staffClasses(),
+  roster: (cls, date) => api.roster(cls, date),
+  schedule: (cls, time) => api.setSchedule(cls, time),
+  save: (sheet) => api.saveAttendance(sheet),
+  register: async (cls, date, file) => (await api.readRegister(cls, date, file)).marks,
+  // Ask for a reading, then wait for the school computer to answer. `alive` stops the wait when the screen closes.
+  camera: async (cls, alive) => {
+    const { id } = await api.cameraStart(cls);
+    let misses = 0;
+    for (let i = 0; i < 75 && alive(); i += 1) {
+      await wait(2000);
+      let r;
+      try { r = await api.cameraStatus(id); misses = 0; } catch (e) { if ((misses += 1) > 3) throw e; continue; }
+      if (r.status === 'done') return r;
+      if (r.status === 'failed') throw new Error(r.note || 'The camera could not be read.');
+    }
+    throw new Error('The camera took too long. Try again or mark by hand.');
+  },
+};
+
+export const staff = live ? real : demo;

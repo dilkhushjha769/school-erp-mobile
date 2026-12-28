@@ -43,6 +43,10 @@ pub async fn read_form(mut multipart: Multipart) -> Result<Form> {
 impl Form {
     pub fn is_photo(&self) -> bool { self.file.as_ref().is_some_and(|(u, _)| u.mime.starts_with("image/")) }
 
+    pub fn photo(&self) -> Option<(&'static str, &[u8])> {
+        self.file.as_ref().map(|(u, _)| (u.mime, u.bytes.as_slice()))
+    }
+
     pub fn text(&self, key: &str) -> &str { self.fields.get(key).map_or("", |s| s.trim()) }
 }
 

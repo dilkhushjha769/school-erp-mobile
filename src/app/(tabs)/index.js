@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Screen, Card, T, Section, Badge, st } from '../../ui/kit';
 import { C, SUBJECTS } from '../../ui/theme';
-import { NOW, timetable, attendance } from '../../data';
+import { NOW, timetable } from '../../data';
 import Avatar from '../../ui/Avatar';
 import Icon from '../../ui/Icon';
 import { useStore } from '../../store';
@@ -18,13 +18,13 @@ const links = [
 ];
 
 export default function Home() {
-  const { assignments, notices, profile: student } = useStore();
+  const { assignments, notices, attendance, profile: student } = useStore();
   const unread = notices.filter((n) => !n.read).length;
   const today = timetable[NOW.day];
   const now = today.find((p) => NOW.minutes >= mins(p.start) && NOW.minutes < mins(p.end));
   const next = today[today.indexOf(now) + 1];
   const days = Object.values(attendance);
-  const percent = Math.round((days.filter((d) => d !== 'A').length / days.length) * 100);
+  const percent = days.length ? Math.round((days.filter((d) => d !== 'A').length / days.length) * 100) : null;
   const due = assignments.filter((a) => !a.done);
 
   return (
@@ -84,7 +84,7 @@ export default function Home() {
 
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Card style={{ flex: 1 }} onPress={() => router.push('/attendance')}>
-          <T s={28} w="b" c={C.good}>{percent}%</T>
+          <T s={28} w="b" c={C.good}>{percent == null ? '-' : `${percent}%`}</T>
           <T s={12} c={C.mute}>Attendance</T>
         </Card>
         <Card style={{ flex: 1 }} onPress={() => router.push('/assignments')}>
