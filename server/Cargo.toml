@@ -5,6 +5,8 @@ edition = "2021"
 
 [dependencies]
 base64 = "0.22"
+hmac = "0.12"
+sha2 = "0.10"
 axum = { version = "0.8", features = ["multipart"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
 tower-http = { version = "0.6", features = ["cors", "compression-gzip", "trace", "timeout"] }

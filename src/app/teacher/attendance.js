@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Screen, Card, T, Button, Tiles, st } from '../../ui/kit';
 import AutoTime from '../../ui/AutoTime';
 import { C } from '../../ui/theme';
@@ -151,6 +151,7 @@ export default function MarkAttendance() {
       ) : method === 'Camera' ? (
         <>
           <Button icon="videocam" title="Read class camera now" onPress={fromCamera} />
+          <Button icon="eye-outline" title="See live camera" onPress={() => router.push({ pathname: '/teacher/live', params: { cls } })} />
           <AutoTime value={auto} onChange={setTime} />
         </>
       ) : (

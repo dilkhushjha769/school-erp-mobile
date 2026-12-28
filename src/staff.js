@@ -23,6 +23,7 @@ const demo = {
   }),
   roster: async (cls, date) => ({ auto: times[cls], students: (rosters[cls] ?? []).map((s) => ({ ...s, status: sheets[`${cls}|${date}`]?.[s.id] })) }),
   schedule: async (cls, time) => { times[cls] = time; },
+  live: async () => ({ urls: [] }),
   save: async ({ cls, date, marks }) => { sheets[`${cls}|${date}`] = Object.fromEntries(marks.map((m) => [m.student_id, m.status])); },
   register: async (cls) => { await wait(900); return sample(cls); },
   camera: async (cls) => { await wait(1800); return { present: sample(cls).filter((m) => m.status === 'P').map((m) => m.student_id), faces: rosters[cls].length - 1 }; },
@@ -32,6 +33,7 @@ const real = {
   classes: () => api.staffClasses(),
   roster: (cls, date) => api.roster(cls, date),
   schedule: (cls, time) => api.setSchedule(cls, time),
+  live: (cls) => api.liveCamera(cls),
   save: (sheet) => api.saveAttendance(sheet),
   register: async (cls, date, file) => (await api.readRegister(cls, date, file)).marks,
   // Ask for a reading, then wait for the school computer to answer. `alive` stops the wait when the screen closes.

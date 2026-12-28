@@ -24,6 +24,8 @@ import numpy as np
 import requests
 from requests.auth import HTTPBasicAuth, HTTPDigestAuth
 
+import live
+
 HERE = Path(__file__).resolve().parent
 ZOO = "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models"
 MODELS = {
@@ -228,6 +230,9 @@ def serve(make_faces, cfg):
         except requests.RequestException as e:
             print(f"  {cls}: could not send the result ({type(e).__name__})")
 
+    address = live.start(cfg, snapshot)
+    if address:
+        print(f"Live view for phones on this Wi-Fi: {address}")
     print(f"Watching for: {', '.join(cfg['cameras'])}")
     # Several teachers can ask at the same moment, so a few classes are read side by side.
     with ThreadPoolExecutor(max_workers=cfg.get("at_once", 4)) as pool:
@@ -237,7 +242,9 @@ def serve(make_faces, cfg):
                 if busy >= cfg.get("at_once", 4) or (cls in running and not running[cls].done()):
                     continue
                 try:
-                    r = requests.get(f"{api}/camera/jobs", params={"cls": cls}, headers=headers, timeout=15)
+                    r = requests.get(f"{api}/camera/jobs", params={"cls": cls, "live": address,
+                                     "cameras": len(cfg["cameras"][cls]) if isinstance(cfg["cameras"][cls], list) else 1},
+                                     headers=headers, timeout=15)
                     if r.status_code == 401:
                         sys.exit('Wrong "key". It must match CAMERA_KEY on the server.')
                     r.raise_for_status()

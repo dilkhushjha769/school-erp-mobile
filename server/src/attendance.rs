@@ -4,6 +4,9 @@
 use axum::{extract::{FromRequestParts, Multipart, Path, Query, State}, http::{request::Parts, StatusCode}, Json};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use chrono::NaiveDate;
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -180,7 +183,7 @@ pub async fn read_register(State(app): State<App>, user: User, multipart: Multip
     let failed = || ApiError(StatusCode::BAD_GATEWAY, "Could not read the register. Try a clearer photo or mark by hand.");
     let sent = app.http.post(format!("{}/{}:generateContent", app.gemini_url, app.gemini_model))
         .header("x-goog-api-key", key)
-        .timeout(std::time::Duration::from_secs(55))
+        .timeout(Duration::from_secs(55))
         .json(&body).send().await.map_err(|e| { tracing::error!("register reading: {e}"); failed() })?;
     if !sent.status().is_success() {
         tracing::error!("register reading: {} {}", sent.status(), sent.text().await.unwrap_or_default());
@@ -200,6 +203,28 @@ pub async fn read_register(State(app): State<App>, user: User, multipart: Multip
 }
 
 // ---------- Class camera ----------
+
+pub struct LiveAt { url: String, cameras: u8, seen: Instant }
+
+/// Addresses for watching the class live. The video goes from the school computer to the phone over
+/// the school Wi-Fi; this only signs a 10 minute ticket, so no one else on the Wi-Fi can watch.
+pub async fn live(State(app): State<App>, user: User, Query(c): Query<ForClass>) -> Result<Json<Value>> {
+    in_charge(&app, &user, &c.cls).await?;
+    let off = || ApiError(StatusCode::SERVICE_UNAVAILABLE, "The camera computer is not on. Ask the school office.");
+    let (url, cameras) = app.live.read().await.get(&c.cls)
+        .filter(|l| l.seen.elapsed() < Duration::from_secs(90))
+        .map(|l| (l.url.clone(), l.cameras)).ok_or_else(off)?;
+    let key = app.camera_key.as_ref().ok_or_else(off)?;
+    let expires = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(ApiError::internal)?.as_secs() + 600;
+    let mut mac = Hmac::<Sha256>::new_from_slice(key.as_bytes()).map_err(ApiError::internal)?;
+    mac.update(format!("{}\n{expires}", c.cls).as_bytes());
+    let ticket: String = mac.finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect();
+    let urls: Vec<String> = (0..cameras).filter_map(|n| {
+        reqwest::Url::parse_with_params(&format!("{url}/live"),
+            &[("cls", c.cls.as_str()), ("exp", &expires.to_string()), ("t", &ticket), ("cam", &n.to_string())]).ok()
+    }).map(String::from).collect();
+    Ok(Json(json!({ "urls": urls })))
+}
 
 #[derive(Deserialize)]
 pub struct ForClass { cls: String }
@@ -241,11 +266,15 @@ impl FromRequestParts<App> for Bridge {
 }
 
 #[derive(Deserialize)]
-pub struct Watching { cls: String }
+pub struct Watching { cls: String, #[serde(default)] live: String, #[serde(default)] cameras: u8 }
 
 /// The bridge asks about one class that it has a camera for. Returns `{}` when there is nothing to do.
 /// This is also what starts the fixed-time reading, so the server needs no timer of its own.
 pub async fn camera_next(State(app): State<App>, _: Bridge, Query(w): Query<Watching>) -> Result<Json<Value>> {
+    // Remember where on the school Wi-Fi this class can be watched live.
+    if w.live.starts_with("http://") && w.live.len() < 100 {
+        app.live.write().await.insert(w.cls.clone(), LiveAt { url: w.live.clone(), cameras: w.cameras.max(1), seen: Instant::now() });
+    }
     let mut id: Option<Uuid> = sqlx::query_scalar(
         "update camera_jobs set status = 'working' where id = (
             select id from camera_jobs where cls = $1 and status = 'waiting' and created_at > now() - interval '30 seconds'

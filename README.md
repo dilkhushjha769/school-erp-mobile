@@ -51,6 +51,7 @@ Teachers mark their own classes, today or up to 6 days back, in one of three way
 
 - **Manual**: "All present", then change the exceptions.
 - **Register photo**: Gemini reads the paper register. Needs `GEMINI_API_KEY` on the server. The photo is sent to Google and not stored by the school server.
+- **Live view**: the in-charge teacher can watch the class camera from a phone on the school Wi-Fi.
 - **Camera**, on demand or at a fixed time: needs `CAMERA_KEY` on the server and the program in [`bridge/`](bridge/README.md) on a school computer.
 
 Without a server, "Open teacher panel (demo)" on the Profile tab shows the screens with sample results.

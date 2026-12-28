@@ -22,6 +22,7 @@ pub struct App {
     push_url: String,
     timezone: String,
     camera_key: Option<String>,
+    live: Arc<RwLock<std::collections::HashMap<String, attendance::LiveAt>>>,
     gemini_key: Option<String>,
     gemini_model: String,
     gemini_url: String,
@@ -54,6 +55,7 @@ async fn main() {
         gemini_key: optional("GEMINI_API_KEY"),
         gemini_model: optional("GEMINI_MODEL").unwrap_or_else(|| "gemini-3.8-flash".into()),
         gemini_url: optional("GEMINI_URL").unwrap_or_else(|| "https://generativelanguage.googleapis.com/v1beta/models".into()),
+        live: Arc::default(),
         keys: Arc::default(),
     };
 
@@ -63,6 +65,7 @@ async fn main() {
         .route("/staff/classes", get(attendance::classes))
         .route("/staff/attendance", get(attendance::roster).put(attendance::save))
         .route("/staff/attendance/schedule", axum::routing::put(attendance::set_schedule))
+        .route("/staff/attendance/live", get(attendance::live))
         .route("/staff/attendance/register", post(attendance::read_register))
         .route("/staff/attendance/camera", post(attendance::camera_start))
         .route("/staff/attendance/camera/{id}", get(attendance::camera_status))
