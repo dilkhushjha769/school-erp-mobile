@@ -13,6 +13,9 @@ const rosters = {
 const teaching = { 'Class 8 B': { incharge: true, subjects: ['math'] }, 'Class 7 A': { incharge: false, subjects: ['math', 'sci'] } };
 const sheets = {}; // "cls|date" -> { id: status }
 const times = {}; // cls -> "HH:MM"
+let demoCameras = [
+  { id: 'cam-1', name: 'Room 12 Camera', rtsp_url: 'rtsp://admin:pass@192.168.1.64:554/cam/realmonitor?channel=1&subtype=0', cls: 'Class 8 B' },
+];
 const sample = (cls) => rosters[cls].map((s, i) => ({ student_id: s.id, status: i === 2 ? 'A' : 'P' }));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -24,6 +27,18 @@ const demo = {
   roster: async (cls, date) => ({ auto: times[cls], students: (rosters[cls] ?? []).map((s) => ({ ...s, status: sheets[`${cls}|${date}`]?.[s.id] })) }),
   schedule: async (cls, time) => { times[cls] = time; },
   live: async () => ({ urls: [] }),
+  cameras: async () => ({ cameras: [...demoCameras], classes: Object.keys(rosters) }),
+  discoverCameras: async () => ({ cameras: [{ ip: '192.168.1.11', name: 'CP Plus Cloud Camera', onvif_url: 'http://192.168.1.11:8000/onvif/device_service', rtsp_port: 5543 }] }),
+  addCamera: async (cam) => {
+    const row = { id: `cam-${Date.now()}`, name: cam.name, rtsp_url: cam.rtsp_url, cls: cam.cls ?? '' };
+    demoCameras = [...demoCameras, row];
+    return row;
+  },
+  updateCamera: async (id, patch) => {
+    demoCameras = demoCameras.map((c) => (c.id === id ? { ...c, ...patch } : c));
+    return demoCameras.find((c) => c.id === id);
+  },
+  deleteCamera: async (id) => { demoCameras = demoCameras.filter((c) => c.id !== id); },
   save: async ({ cls, date, marks }) => { sheets[`${cls}|${date}`] = Object.fromEntries(marks.map((m) => [m.student_id, m.status])); },
   register: async (cls) => { await wait(900); return sample(cls); },
   camera: async (cls) => { await wait(1800); return { present: sample(cls).filter((m) => m.status === 'P').map((m) => m.student_id), faces: rosters[cls].length - 1 }; },
@@ -34,6 +49,11 @@ const real = {
   roster: (cls, date) => api.roster(cls, date),
   schedule: (cls, time) => api.setSchedule(cls, time),
   live: (cls) => api.liveCamera(cls),
+  cameras: () => api.cameras(),
+  discoverCameras: () => api.discoverCameras(),
+  addCamera: (cam) => api.addCamera(cam),
+  updateCamera: (id, patch) => api.updateCamera(id, patch),
+  deleteCamera: (id) => api.deleteCamera(id),
   save: (sheet) => api.saveAttendance(sheet),
   register: async (cls, date, file) => (await api.readRegister(cls, date, file)).marks,
   // Ask for a reading, then wait for the school computer to answer. `alive` stops the wait when the screen closes.

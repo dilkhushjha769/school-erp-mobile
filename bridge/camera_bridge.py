@@ -50,8 +50,8 @@ def model(kind):
 
 
 class Faces:
-    def __init__(self, threshold=0.40, margin=0.04, min_face=40):
-        self.detector = cv2.FaceDetectorYN.create(model("detect"), "", (320, 320), 0.8, 0.3, 5000)
+    def __init__(self, threshold=0.36, margin=0.04, min_face=32, detect_score=0.65):
+        self.detector = cv2.FaceDetectorYN.create(model("detect"), "", (320, 320), detect_score, 0.3, 5000)
         self.recogniser = cv2.FaceRecognizerSF.create(model("recognise"), "")
         self.threshold, self.margin, self.min_face = threshold, margin, min_face
 
@@ -132,7 +132,11 @@ def frames(source, count, seconds):
                 time.sleep(gap)
                 yield snapshot(source)
             return
-    video = cv2.VideoCapture(source)
+    video = cv2.VideoCapture(
+        source,
+        cv2.CAP_FFMPEG,
+        [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 10000, cv2.CAP_PROP_READ_TIMEOUT_MSEC, 10000],
+    )
     try:
         if not video.isOpened():
             raise RuntimeError("cannot open the camera")
@@ -209,11 +213,29 @@ def scan(faces, cfg, cls, draw=False):
     return {"rolls": rolls, "faces": most}
 
 
+def sync_cameras(api, headers, cfg, fallback):
+    try:
+        r = requests.get(f"{api}/camera/config", headers=headers, timeout=10)
+        if r.status_code == 401:
+            sys.exit('Wrong "key". It must match CAMERA_KEY on the server.')
+        if r.ok:
+            remote = r.json().get("cameras") or {}
+            next_cams = remote if remote else fallback
+            if next_cams != cfg["cameras"]:
+                cfg["cameras"] = next_cams
+                print(f"Synced cameras: {', '.join(next_cams) if next_cams else 'none yet'}")
+    except requests.RequestException:
+        pass
+
+
 def serve(make_faces, cfg):
     api = cfg["api"].rstrip("/")
     headers = {"x-camera-key": cfg["key"]}
+    fallback = dict(cfg.get("cameras", {}))
+    cfg["cameras"] = dict(fallback)
     local = threading.local()  # the face models cannot be shared between threads
     running = {}
+    last_sync = 0.0
 
     def read(cls, job):
         print(f"{time.strftime('%H:%M:%S')} reading {cls}")
@@ -233,17 +255,23 @@ def serve(make_faces, cfg):
     address = live.start(cfg, snapshot)
     if address:
         print(f"Live view for phones on this Wi-Fi: {address}")
-    print(f"Watching for: {', '.join(cfg['cameras'])}")
+    sync_cameras(api, headers, cfg, fallback)
+    last_sync = time.time()
+    print(f"Watching for: {', '.join(cfg['cameras']) or 'no cameras yet (waiting for admin)'}")
     # Several teachers can ask at the same moment, so a few classes are read side by side.
     with ThreadPoolExecutor(max_workers=cfg.get("at_once", 4)) as pool:
         while True:
-            for cls in cfg["cameras"]:
+            if time.time() - last_sync >= 15:
+                sync_cameras(api, headers, cfg, fallback)
+                last_sync = time.time()
+            for cls in list(cfg["cameras"]):
                 busy = sum(not f.done() for f in running.values())
                 if busy >= cfg.get("at_once", 4) or (cls in running and not running[cls].done()):
                     continue
                 try:
+                    sources = cfg["cameras"][cls]
                     r = requests.get(f"{api}/camera/jobs", params={"cls": cls, "live": address,
-                                     "cameras": len(cfg["cameras"][cls]) if isinstance(cfg["cameras"][cls], list) else 1},
+                                     "cameras": len(sources) if isinstance(sources, list) else 1},
                                      headers=headers, timeout=15)
                     if r.status_code == 401:
                         sys.exit('Wrong "key". It must match CAMERA_KEY on the server.')
@@ -264,7 +292,7 @@ def main():
     a = args.parse_args()
     cfg = json.loads(a.config.read_text(encoding="utf-8"))
     def make_faces():
-        return Faces(cfg.get("threshold", 0.40), min_face=cfg.get("min_face", 40))
+        return Faces(cfg.get("threshold", 0.36), min_face=cfg.get("min_face", 32), detect_score=cfg.get("detect_score", 0.65))
 
     faces = make_faces()  # downloads the models before the first request
     if a.test:

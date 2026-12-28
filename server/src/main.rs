@@ -43,8 +43,8 @@ async fn main() {
     let app = App {
         // Opening a connection to a far database takes seconds, so some stay open.
         // No ping before each use: that is one more round trip on every query.
-        db: PgPoolOptions::new().max_connections(10).min_connections(3).acquire_timeout(Duration::from_secs(20))
-            .test_before_acquire(false).idle_timeout(Duration::from_secs(300))
+        db: PgPoolOptions::new().max_connections(10).min_connections(1).acquire_timeout(Duration::from_secs(20))
+            .test_before_acquire(true).idle_timeout(Duration::from_secs(120))
             .connect(&env("DATABASE_URL")).await.expect("database connection"),
         http: reqwest::Client::builder().timeout(Duration::from_secs(30)).build().expect("http client"),
         supabase_url: env("SUPABASE_URL").trim_end_matches('/').to_owned(),
@@ -69,6 +69,10 @@ async fn main() {
         .route("/staff/attendance/register", post(attendance::read_register))
         .route("/staff/attendance/camera", post(attendance::camera_start))
         .route("/staff/attendance/camera/{id}", get(attendance::camera_status))
+        .route("/staff/cameras", get(attendance::list_cameras).post(attendance::add_camera))
+        .route("/staff/cameras/discover", get(attendance::discover_cameras))
+        .route("/staff/cameras/{id}", patch(attendance::update_camera).delete(attendance::delete_camera))
+        .route("/camera/config", get(attendance::camera_config))
         .route("/camera/jobs", get(attendance::camera_next))
         .route("/camera/jobs/{id}", post(attendance::camera_result))
         .route("/me/state", get(student::state))

@@ -11,7 +11,7 @@ import { dayIso, MONTHS } from '../../ui/dates';
 import { useStore } from '../../store';
 
 export default function TeacherHome() {
-  const { profile, logout, setDemoRole } = useStore();
+  const { profile, role, logout, setDemoRole } = useStore();
   const [classes, setClasses] = useState(null);
   const [error, setError] = useState(null);
   const date = today();
@@ -43,6 +43,19 @@ export default function TeacherHome() {
             <T s={13} c="#C5CAE8">{`${total('present')} present of ${total('marked')} marked today`}</T>
           </View>
           <Ionicons name={pending ? 'time-outline' : 'checkmark-circle'} size={40} color={C.bus} />
+        </Card>
+      )}
+
+      {role === 'admin' && (
+        <Card style={st.row} onPress={() => router.push('/teacher/cameras')}>
+          <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="videocam" size={22} color={C.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <T w="b" s={16}>Cameras &amp; Classes</T>
+            <T s={12} c={C.mute}>Add, remove &amp; assign class cameras</T>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={C.mute} />
         </Card>
       )}
 

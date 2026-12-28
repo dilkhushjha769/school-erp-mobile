@@ -5,6 +5,7 @@ use axum::{extract::{FromRequestParts, Multipart, Path, Query, State}, http::{re
 use base64::{engine::general_purpose::STANDARD, Engine};
 use chrono::NaiveDate;
 use hmac::{Hmac, Mac};
+use sha1::{Digest as Sha1Digest, Sha1};
 use sha2::Sha256;
 use std::time::{Duration, Instant};
 use serde::Deserialize;
@@ -332,4 +333,276 @@ async fn save_scheduled(app: &App, job: Uuid, cls: &str, date: NaiveDate) -> Res
     let title = format!("{cls}: {seen} of {total} seen. Please check the rest.");
     app.push(teachers.into_iter().map(|id| Message { student: id, title: title.clone(), href: "/teacher".into() }).collect());
     Ok(())
+}
+
+// ---------- Admin camera management ----------
+
+#[derive(Deserialize)]
+pub struct NewCamera {
+    name: String,
+    #[serde(default)]
+    rtsp_url: String,
+    #[serde(default)]
+    cls: String,
+    #[serde(default)]
+    onvif_url: String,
+    #[serde(default)]
+    username: String,
+    #[serde(default)]
+    password: String,
+}
+
+#[derive(Deserialize)]
+pub struct EditCamera {
+    name: Option<String>,
+    rtsp_url: Option<String>,
+    cls: Option<String>,
+    #[serde(default)]
+    onvif_url: String,
+    #[serde(default)]
+    username: String,
+    #[serde(default)]
+    password: String,
+}
+
+fn valid_stream_url(url: &str) -> bool {
+    let u = url.trim();
+    u.starts_with("rtsp://") || u.starts_with("http://") || u.starts_with("https://")
+}
+
+fn local_ip() -> Option<std::net::Ipv4Addr> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("10.255.255.255:1").ok()?;
+    match s.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(ip) => Some(ip),
+        _ => None,
+    }
+}
+
+fn xml_tag<'a>(xml: &'a str, tag: &str) -> Option<&'a str> {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    let start = xml.find(&open)? + open.len();
+    let end = xml[start..].find(&close)? + start;
+    Some(&xml[start..end])
+}
+
+fn wsse_header(user: &str, pass: &str) -> String {
+    let nonce = Uuid::new_v4().into_bytes();
+    let created = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let mut hasher = Sha1::new();
+    hasher.update(&nonce);
+    hasher.update(created.as_bytes());
+    hasher.update(pass.as_bytes());
+    let digest = STANDARD.encode(hasher.finalize());
+    let nonce_b64 = STANDARD.encode(nonce);
+    format!(
+        r#"<s:Header><Security s:mustUnderstand="1" xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"><UsernameToken><Username>{user}</Username><Password Type="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest">{digest}</Password><Nonce EncodingType="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary">{nonce_b64}</Nonce><Created xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd">{created}</Created></UsernameToken></Security></s:Header>"#
+    )
+}
+
+async fn resolve_onvif_rtsp(http: &reqwest::Client, onvif_url: &str, user: &str, pass: &str) -> Result<String> {
+    let media_url = onvif_url.replace("/onvif/device_service", "/onvif/media_service");
+    let prof_req = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope">{}<s:Body><GetProfiles xmlns="http://www.onvif.org/ver10/media/wsdl"/></s:Body></s:Envelope>"#,
+        wsse_header(user, pass)
+    );
+    let r = http.post(&media_url).header("Content-Type", "application/soap+xml; charset=utf-8")
+        .timeout(Duration::from_secs(6)).body(prof_req).send().await
+        .map_err(|_| ApiError::bad("Could not reach the camera ONVIF service"))?;
+    if r.status() == StatusCode::UNAUTHORIZED {
+        return Err(ApiError::bad("Wrong camera username or password"));
+    }
+    let body = r.text().await.unwrap_or_default();
+    let token = body.split("token=\"").nth(1).and_then(|s| s.split('"').next())
+        .ok_or_else(|| ApiError::bad("Wrong camera password or no video profile found"))?;
+
+    let uri_req = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope">{}<s:Body><GetStreamUri xmlns="http://www.onvif.org/ver10/media/wsdl"><StreamSetup><Stream xmlns="http://www.onvif.org/ver10/schema">RTP-Unicast</Stream><Transport xmlns="http://www.onvif.org/ver10/schema"><Protocol>RTSP</Protocol></Transport></StreamSetup><ProfileToken>{token}</ProfileToken></GetStreamUri></s:Body></s:Envelope>"#,
+        wsse_header(user, pass)
+    );
+    let r2 = http.post(&media_url).header("Content-Type", "application/soap+xml; charset=utf-8")
+        .timeout(Duration::from_secs(6)).body(uri_req).send().await
+        .map_err(|_| ApiError::bad("Could not get stream URL from camera"))?;
+    let body2 = r2.text().await.unwrap_or_default();
+    let raw_uri = xml_tag(&body2, "tt:Uri").or_else(|| xml_tag(&body2, "Uri"))
+        .ok_or_else(|| ApiError::bad("Camera did not return an RTSP stream URL"))?;
+    let mut parsed = reqwest::Url::parse(raw_uri).map_err(|_| ApiError::bad("Invalid RTSP URL from camera"))?;
+    if !user.is_empty() {
+        let _ = parsed.set_username(user);
+        let _ = parsed.set_password(Some(pass));
+    }
+    Ok(parsed.into())
+}
+
+/// Discovers ONVIF and RTSP cameras on the local Wi-Fi/LAN.
+pub async fn discover_cameras(user: User) -> Result<Json<Value>> {
+    user.allow(&["admin"])?;
+    let Some(my_ip) = local_ip() else {
+        return Ok(Json(json!({ "cameras": [] })));
+    };
+    let octets = my_ip.octets();
+    let mut found: std::collections::BTreeMap<String, Value> = std::collections::BTreeMap::new();
+
+    // 1. ONVIF WS-Discovery multicast probe
+    if let Ok(sock) = tokio::net::UdpSocket::bind((my_ip, 0)).await {
+        let probe = br#"<?xml version="1.0" encoding="utf-8"?><Envelope xmlns:dn="http://www.onvif.org/ver10/network/wsdl" xmlns="http://www.w3.org/2003/05/soap-envelope"><Header><wsa:MessageID xmlns:wsa="http://schemas.xmlsoap.org/ws/2004/08/addressing">uuid:12345678-1234-1234-1234-123456789012</wsa:MessageID><wsa:To xmlns:wsa="http://schemas.xmlsoap.org/ws/2004/08/addressing">urn:schemas-xmlsoap-org:ws:2005:04:discovery</wsa:To><wsa:Action xmlns:wsa="http://schemas.xmlsoap.org/ws/2004/08/addressing">http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</wsa:Action></Header><Body><Probe xmlns="http://schemas.xmlsoap.org/ws/2005/04/discovery"><Types>dn:NetworkVideoTransmitter</Types></Probe></Body></Envelope>"#;
+        let _ = sock.send_to(probe, "239.255.255.250:3702").await;
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(1200);
+        let mut buf = [0u8; 8192];
+        while let Ok(Ok((n, addr))) = tokio::time::timeout_at(deadline, sock.recv_from(&mut buf)).await {
+            let text = String::from_utf8_lossy(&buf[..n]);
+            let ip = addr.ip().to_string();
+            let xaddr = xml_tag(&text, "d:XAddrs").or_else(|| xml_tag(&text, "XAddrs"))
+                .and_then(|s| s.split_whitespace().next()).unwrap_or("").to_owned();
+            let name = text.split("onvif://www.onvif.org/name/").nth(1)
+                .and_then(|s| s.split(|c: char| c.is_whitespace() || c == '<').next())
+                .map(|s| s.replace('_', " "))
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| format!("Camera {ip}"));
+            found.insert(ip.clone(), json!({ "ip": ip, "name": name, "onvif_url": xaddr, "rtsp_port": null }));
+        }
+    }
+
+    // 2. Fast TCP scan for RTSP ports (554, 5543) and ONVIF port (8000) on the /24 subnet
+    let mut tasks = tokio::task::JoinSet::new();
+    for host in 1u8..=254 {
+        let ip = std::net::Ipv4Addr::new(octets[0], octets[1], octets[2], host);
+        if ip == my_ip { continue; }
+        for port in [554u16, 5543, 8000] {
+            tasks.spawn(async move {
+                let ok = tokio::time::timeout(Duration::from_millis(350), tokio::net::TcpStream::connect((ip, port))).await.is_ok_and(|r| r.is_ok());
+                ok.then(|| (ip.to_string(), port))
+            });
+        }
+    }
+    while let Some(res) = tasks.join_next().await {
+        if let Ok(Some((ip, port))) = res {
+            found.entry(ip.clone())
+                .and_modify(|v| {
+                    if port == 8000 {
+                        if v["onvif_url"].as_str().unwrap_or("").is_empty() {
+                            v["onvif_url"] = json!(format!("http://{ip}:8000/onvif/device_service"));
+                        }
+                    } else if v["rtsp_port"].is_null() {
+                        v["rtsp_port"] = json!(port);
+                    }
+                })
+                .or_insert_with(|| json!({
+                    "ip": ip,
+                    "name": format!("Camera {ip}"),
+                    "onvif_url": if port == 8000 { format!("http://{ip}:8000/onvif/device_service") } else { String::new() },
+                    "rtsp_port": if port == 8000 { Value::Null } else { json!(port) },
+                }));
+        }
+    }
+
+    let list: Vec<Value> = found.into_values().collect();
+    Ok(Json(json!({ "cameras": list })))
+}
+
+/// Lists all configured cameras and known class names for the admin camera panel.
+pub async fn list_cameras(State(app): State<App>, user: User) -> Result<Json<Value>> {
+    user.allow(&["admin"])?;
+    let cameras: Value = sqlx::query_scalar(
+        "select coalesce(json_agg(c order by c.created_at), '[]') from (
+            select id, name, rtsp_url, cls, created_at from cameras
+         ) c",
+    )
+    .fetch_one(&app.db)
+    .await?;
+    let classes: Vec<String> = sqlx::query_scalar(
+        "select distinct cls from (
+            select cls from profiles where role = 'student' and cls <> ''
+            union select cls from class_incharge
+            union select cls from class_teaching
+            union select cls from cameras where cls <> ''
+         ) c order by cls",
+    )
+    .fetch_all(&app.db)
+    .await?;
+    Ok(Json(json!({ "cameras": cameras, "classes": classes })))
+}
+
+/// Adds a new camera and optionally assigns it to a class.
+pub async fn add_camera(State(app): State<App>, user: User, Json(c): Json<NewCamera>) -> Result<(StatusCode, Json<Value>)> {
+    user.allow(&["admin"])?;
+    let name = c.name.trim();
+    let cls = c.cls.trim();
+    if name.is_empty() { return Err(ApiError::bad("Enter a camera name")); }
+    let rtsp_url = if !c.onvif_url.trim().is_empty() && c.rtsp_url.trim().is_empty() {
+        let u = if c.username.trim().is_empty() { "admin" } else { c.username.trim() };
+        resolve_onvif_rtsp(&app.http, c.onvif_url.trim(), u, &c.password).await?
+    } else {
+        let u = c.rtsp_url.trim();
+        if !valid_stream_url(u) { return Err(ApiError::bad("Stream URL must start with rtsp://, http://, or https://")); }
+        u.to_owned()
+    };
+    let row: Value = sqlx::query_scalar(
+        "with ins as (
+            insert into cameras (name, rtsp_url, cls) values ($1, $2, $3) returning id, name, rtsp_url, cls, created_at
+         ) select row_to_json(ins) from ins",
+    )
+    .bind(name)
+    .bind(rtsp_url)
+    .bind(cls)
+    .fetch_one(&app.db)
+    .await?;
+    Ok((StatusCode::CREATED, Json(row)))
+}
+
+/// Updates a camera's name, stream URL, or assigned class.
+pub async fn update_camera(State(app): State<App>, user: User, Path(id): Path<Uuid>, Json(c): Json<EditCamera>) -> Result<Json<Value>> {
+    user.allow(&["admin"])?;
+    if let Some(ref name) = c.name {
+        if name.trim().is_empty() { return Err(ApiError::bad("Camera name cannot be empty")); }
+    }
+    let resolved_url = if !c.onvif_url.trim().is_empty() && c.rtsp_url.as_deref().unwrap_or("").trim().is_empty() {
+        let u = if c.username.trim().is_empty() { "admin" } else { c.username.trim() };
+        Some(resolve_onvif_rtsp(&app.http, c.onvif_url.trim(), u, &c.password).await?)
+    } else {
+        if let Some(ref url) = c.rtsp_url {
+            if !valid_stream_url(url) { return Err(ApiError::bad("Stream URL must start with rtsp://, http://, or https://")); }
+        }
+        c.rtsp_url
+    };
+    let row: Option<Value> = sqlx::query_scalar(
+        "with upd as (
+            update cameras set
+              name = coalesce(nullif(trim($2), ''), name),
+              rtsp_url = coalesce(nullif(trim($3), ''), rtsp_url),
+              cls = coalesce(trim($4), cls)
+            where id = $1
+            returning id, name, rtsp_url, cls, created_at
+         ) select row_to_json(upd) from upd",
+    )
+    .bind(id)
+    .bind(c.name.as_deref())
+    .bind(resolved_url.as_deref())
+    .bind(c.cls.as_deref())
+    .fetch_optional(&app.db)
+    .await?;
+    row.map(Json).ok_or_else(ApiError::missing)
+}
+
+/// Removes a camera.
+pub async fn delete_camera(State(app): State<App>, user: User, Path(id): Path<Uuid>) -> Result<StatusCode> {
+    user.allow(&["admin"])?;
+    let res = sqlx::query("delete from cameras where id = $1").bind(id).execute(&app.db).await?;
+    if res.rows_affected() == 0 { return Err(ApiError::missing()); }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Returns class -> [rtsp_url, ...] for the Python camera bridge to sync automatically.
+pub async fn camera_config(State(app): State<App>, _: Bridge) -> Result<Json<Value>> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "select cls, rtsp_url from cameras where cls <> '' order by created_at",
+    )
+    .fetch_all(&app.db)
+    .await?;
+    let mut map: std::collections::BTreeMap<String, Vec<String>> = std::collections::BTreeMap::new();
+    for (cls, url) in rows {
+        map.entry(cls).or_default().push(url);
+    }
+    Ok(Json(json!({ "cameras": map })))
 }
