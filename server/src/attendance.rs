@@ -42,21 +42,26 @@ async fn check_date(app: &App, user: &User, date: NaiveDate) -> Result<NaiveDate
     Ok(today)
 }
 
+/// Every class the teacher teaches or is in charge of. Attendance figures are sent only for the latter.
 pub async fn classes(State(app): State<App>, user: User) -> Result<Json<Value>> {
     user.allow(&STAFF)?;
-    let sql = r#"with mine as (
+    let sql = r#"with incharge as (
         select cls from class_incharge where teacher_id = $1
-        union select distinct cls from profiles where $2 and role = 'student' and cls <> '')
-      select coalesce(json_agg(c order by c.cls), '[]') from (
+        union select distinct cls from profiles where $2 and role = 'student' and cls <> ''),
+      mine as (select cls from incharge union select cls from class_teaching where teacher_id = $1)
+      select coalesce(json_agg(c order by c.incharge desc, c.cls), '[]') from (
         select m.cls,
-          (select to_char(at_time, 'HH24:MI') from camera_schedule s where s.cls = m.cls) as auto,
+          i.cls is not null as incharge,
+          (select coalesce(json_agg(t.subject order by t.subject), '[]') from class_teaching t where t.teacher_id = $1 and t.cls = m.cls) as subjects,
+          (select to_char(at_time, 'HH24:MI') from camera_schedule s where s.cls = i.cls) as auto,
           count(p.id) as students,
           count(a.student_id) as marked,
           count(a.student_id) filter (where a.status <> 'A') as present
         from mine m
+        left join incharge i on i.cls = m.cls
         left join profiles p on p.cls = m.cls and p.role = 'student'
-        left join attendance a on a.student_id = p.id and a.on_date = (now() at time zone $3)::date
-        group by m.cls) c"#;
+        left join attendance a on i.cls is not null and a.student_id = p.id and a.on_date = (now() at time zone $3)::date
+        group by m.cls, i.cls) c"#;
     let body: Value = sqlx::query_scalar(sql).bind(user.id).bind(user.role == "admin").bind(&app.timezone).fetch_one(&app.db).await?;
     Ok(Json(body))
 }

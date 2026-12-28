@@ -3,7 +3,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, T, Button, Section, st } from '../../ui/kit';
-import { C } from '../../ui/theme';
+import { C, SUBJECTS } from '../../ui/theme';
 import Ring from '../../ui/Ring';
 import { live } from '../../api';
 import { staff, today } from '../../staff';
@@ -22,8 +22,12 @@ export default function TeacherHome() {
   }, []);
   useFocusEffect(load);
 
-  const total = (key) => (classes ?? []).reduce((n, c) => n + c[key], 0);
-  const pending = (classes ?? []).filter((c) => c.students > 0 && c.marked < c.students).length;
+  // Only the in-charge class has attendance. (A server without the flag only sends in-charge classes.)
+  const mine = (classes ?? []).filter((c) => c.incharge !== false);
+  const others = (classes ?? []).filter((c) => c.incharge === false);
+  const subjects = (c) => (c.subjects ?? []).map((id) => SUBJECTS[id].name).join(', ');
+  const total = (key) => mine.reduce((n, c) => n + c[key], 0);
+  const pending = mine.filter((c) => c.students > 0 && c.marked < c.students).length;
 
   return (
     <Screen>
@@ -32,7 +36,7 @@ export default function TeacherHome() {
         <T s={24} w="b">{live ? `Hi, ${profile.name}` : 'Hi, Teacher'}</T>
       </View>
 
-      {classes && (
+      {mine.length > 0 && (
         <Card style={[st.row, { backgroundColor: C.ink }]}>
           <View style={{ flex: 1 }}>
             <T s={22} w="b" c="#fff">{pending ? `${pending} to mark` : 'All marked'}</T>
@@ -42,7 +46,7 @@ export default function TeacherHome() {
         </Card>
       )}
 
-      <Section title="My batches" />
+      <Section title="My class (in charge)" />
       {error && (
         <Card style={{ gap: 12 }}>
           <T c={C.bad}>{error}</T>
@@ -50,7 +54,7 @@ export default function TeacherHome() {
         </Card>
       )}
       {!classes && !error && <ActivityIndicator color={C.primary} />}
-      {classes?.map((c) => {
+      {mine.map((c) => {
         const done = c.students > 0 && c.marked >= c.students;
         return (
           <Card key={c.cls} style={st.row} onPress={() => router.push({ pathname: '/teacher/attendance', params: { cls: c.cls } })}>
@@ -59,13 +63,27 @@ export default function TeacherHome() {
             </Ring>
             <View style={{ flex: 1 }}>
               <T w="b" s={17}>{c.cls}</T>
+              {!!subjects(c) && <T s={12} c={C.primary}>{subjects(c)}</T>}
               <T s={12} c={C.mute}>{[done ? `${c.present} of ${c.students} present` : c.marked ? `${c.students - c.marked} to check` : `${c.students} students, not marked`, c.auto && `auto ${c.auto}`].filter(Boolean).join(' · ')}</T>
             </View>
             <Ionicons name="chevron-forward" size={20} color={C.mute} />
           </Card>
         );
       })}
-      {classes && !classes.length && <Card><T c={C.mute}>No class is assigned to you. Ask the school office.</T></Card>}
+      {classes && !mine.length && <Card><T c={C.mute}>You are not in charge of a class, so there is no attendance to take.</T></Card>}
+
+      {others.length > 0 && <Section title="Classes I teach" />}
+      {others.map((c) => (
+        <Card key={c.cls} style={st.row}>
+          <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="book-outline" size={22} color={C.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <T w="b" s={17}>{c.cls}</T>
+            <T s={12} c={C.mute}>{[subjects(c), `${c.students} students`].filter(Boolean).join(' · ')}</T>
+          </View>
+        </Card>
+      ))}
 
       {live
         ? <Button icon="log-out-outline" title="Sign out" onPress={logout} />

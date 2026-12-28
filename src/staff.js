@@ -9,6 +9,8 @@ const rosters = {
   'Class 8 B': names(data.classmates.map((m) => [m.name, m.roll]).sort((a, b) => a[1] - b[1])),
   'Class 7 A': names([['Anaya Singh', '2'], ['Dev Malhotra', '5'], ['Ishaan Verma', '9'], ['Sara Khan', '12'], ['Vivaan Arora', '21']]),
 };
+// The sample teacher is in charge of 8 B, and only teaches 7 A.
+const teaching = { 'Class 8 B': { incharge: true, subjects: ['math'] }, 'Class 7 A': { incharge: false, subjects: ['math', 'sci'] } };
 const sheets = {}; // "cls|date" -> { id: status }
 const times = {}; // cls -> "HH:MM"
 const sample = (cls) => rosters[cls].map((s, i) => ({ student_id: s.id, status: i === 2 ? 'A' : 'P' }));
@@ -17,7 +19,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const demo = {
   classes: async (date) => Object.entries(rosters).map(([cls, list]) => {
     const marks = Object.values(sheets[`${cls}|${date}`] ?? {});
-    return { cls, auto: times[cls], students: list.length, marked: marks.length, present: marks.filter((v) => v !== 'A').length };
+    return { cls, ...teaching[cls], auto: times[cls], students: list.length, marked: marks.length, present: marks.filter((v) => v !== 'A').length };
   }),
   roster: async (cls, date) => ({ auto: times[cls], students: (rosters[cls] ?? []).map((s) => ({ ...s, status: sheets[`${cls}|${date}`]?.[s.id] })) }),
   schedule: async (cls, time) => { times[cls] = time; },

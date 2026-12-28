@@ -24,7 +24,7 @@ Scan the QR code with Expo Go (it must support this project's Expo SDK 58), or p
 The app signs in with Supabase Auth and sends everything else to the Rust API in `server/`.
 
 1. Create a Supabase project (pick the region nearest your school).
-2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql` and `0003_classes.sql` and `0004_attendance.sql`, in the SQL editor.
+2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql`, `0003_classes.sql`, `0004_attendance.sql` and `0005_teaching.sql`, in the SQL editor.
 3. Add a user under Authentication, then give it a school profile:
 
        insert into profiles (id, role, name, cls, roll, adm)
@@ -37,6 +37,10 @@ The app signs in with Supabase Auth and sends everything else to the Rust API in
 Teachers (`role = 'teacher'`) get the teacher panel when they sign in. Give each one the classes they are in charge of:
 
     insert into class_incharge (teacher_id, cls) values ('TEACHER-UUID', 'Class 8 B');
+
+Attendance is possible only for those. To also list other classes the teacher teaches (no attendance):
+
+    insert into class_teaching (teacher_id, cls, subject) values ('TEACHER-UUID', 'Class 7 A', 'math');
 
 The other teacher endpoints (inbox, notices, homework, quizzes) still use the class on the teacher's profile.
 
