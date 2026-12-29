@@ -123,15 +123,16 @@ def _ptz_move(source, direction):
 
 
 class Camera:
-    """One connection to a camera, shared by everyone watching it.
+    """The one connection to a camera, shared by everyone watching it. Many cameras refuse a second one.
 
     A thread of its own keeps reading, so only the newest picture is ever kept and delay cannot
     build up. Object detection runs on another thread, so it never holds the video back.
+    It reads the small, light stream, and changes to the sharp main one while objects are being detected.
     """
-    IDLE = 60  # stays connected this long after the last viewer, so opening again is instant
+    IDLE = 30  # stays connected this long after the last viewer, so opening again is instant
 
-    def __init__(self, source, small, snapshot, registry, key):
-        self.source, self.small, self.snapshot = source, small, snapshot
+    def __init__(self, source, snapshot, registry, key):
+        self.source, self.snapshot = source, snapshot
         self.registry, self.key = registry, key
         self.new = threading.Condition()
         self.image, self.number, self.at = None, 0, 0.0
@@ -144,9 +145,9 @@ class Camera:
             self.image, self.number, self.at = image, self.number + 1, time.time()
             self.new.notify_all()
 
-    def _finished(self):
+    def _finished(self, idle):
         with _cameras_lock:
-            if time.time() - self.used < self.IDLE:
+            if time.time() - self.used < idle:
                 return False
             self.registry.pop(self.key, None)
             return True
@@ -155,10 +156,12 @@ class Camera:
         source = self.source
         still = isinstance(source, str) and source.startswith(("http://", "https://"))
         small = source
-        if self.small and isinstance(source, str):
+        if isinstance(source, str):
             small = source.replace("subtype=0", "subtype=1").replace("/live/channel0", "/live/channel1")
-        while not self._finished():
-            video = None
+        no_small, failures = small == source, 0
+        # A camera that is not answering is left alone as soon as nobody is waiting for it.
+        while not self._finished(5 if failures else self.IDLE):
+            video, got = None, False
             try:
                 if still:
                     image = self.snapshot(source)
@@ -167,15 +170,17 @@ class Camera:
                         time.sleep(0.2)
                         continue
                     still = False  # it is a video stream after all
-                video = _open_capture(small)
-                if not video.isOpened() and small != source:
+                sharp = no_small or time.time() < self.detect_until
+                video = _open_capture(source if sharp else small)
+                if not video.isOpened() and not sharp:
                     video.release()
-                    small = source  # this camera has no small stream
-                    continue
-                if not video.isOpened():
-                    print("  live view: cannot open the camera, trying again")
+                    video = _open_capture(source)
+                    no_small = video.isOpened()  # true only if the main stream works and the small one does not
                 shown = 0.0
                 while video.isOpened() and time.time() - self.used < self.IDLE and video.grab():
+                    got = True
+                    if not no_small and sharp != (time.time() < self.detect_until):
+                        break  # change stream: the old connection is closed first
                     # Read every picture to stay current, but decode only about 12 a second.
                     if time.time() - shown >= 0.08:
                         ok, image = video.retrieve()
@@ -187,7 +192,10 @@ class Camera:
             finally:
                 if video is not None:
                     video.release()
-            time.sleep(1.0)
+            failures = 0 if got else failures + 1
+            if failures:
+                print("  live view: cannot open the camera, trying again")
+            time.sleep(min(2 * failures, 10) if failures else 0.5)
 
     def next(self, after, wait):
         """(number, picture) newer than `after`, or (after, None) if none arrives in time."""
@@ -231,12 +239,12 @@ _cameras = {}
 _cameras_lock = threading.Lock()
 
 
-def camera(source, small, snapshot):
-    key = (str(source), small)
+def camera(source, snapshot):
+    key = str(source)
     with _cameras_lock:
         found = _cameras.get(key)
         if found is None:
-            found = _cameras[key] = Camera(source, small, snapshot, _cameras, key)
+            found = _cameras[key] = Camera(source, snapshot, _cameras, key)
         found.used = time.time()
         return found
 
@@ -270,6 +278,7 @@ def pictures(cam, until, detect_on):
         scale = min(1.0, 960 / image.shape[1])
         image = cv2.resize(image, None, fx=scale, fy=scale) if scale < 1 else image.copy()
         if detect_on:
+            cam.objects()  # asked first, so the camera changes to its sharp stream
             boxes = cam.objects()
             draw(image, boxes, scale)
         yield image
@@ -326,8 +335,7 @@ def start(cfg, snapshot):
                 self.send_header("cache-control", "no-store")
                 self.send_header("access-control-allow-origin", "*")
                 self.end_headers()
-                # Detection needs the sharp main stream; watching is fine with the small, lighter one.
-                cam = camera(source, not detect_on, snapshot)
+                cam = camera(source, snapshot)
                 cam.detect = find_objects
                 for image in pictures(cam, int(expires), detect_on):
                     jpg = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 70])[1].tobytes()
