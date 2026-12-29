@@ -12,18 +12,22 @@ Usage:
 import argparse
 import json
 import os
+import time
 from collections import Counter
 from pathlib import Path
 
-os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
+os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay")
 
 import cv2
 import numpy as np
 import requests
 
 HERE = Path(__file__).resolve().parent
-MODEL_URL = "https://huggingface.co/Kalray/yolov8/resolve/main/yolov8s.onnx"
-MODEL_PATH = HERE / "models" / "yolov8s.onnx"
+MODEL_URL = "https://huggingface.co/Kalray/yolov8/resolve/main/{}.onnx"
+MODELS = ("yolov8n", "yolov8s", "yolov8m", "yolov8l")  # faster ... more accurate
+# Things found in a school. Without this limit the model also reports giraffes and pizzas.
+CLASSROOM = ("person", "chair", "bench", "dining table", "backpack", "handbag", "bottle", "book", "laptop",
+             "cell phone", "tv", "clock", "potted plant")
 
 COCO_CLASSES = [
     "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat",
@@ -39,57 +43,69 @@ COCO_CLASSES = [
 ]
 
 
-def ensure_model():
-    if not MODEL_PATH.exists():
-        print(f"Downloading {MODEL_PATH.name} (first run only)...")
-        MODEL_PATH.parent.mkdir(exist_ok=True)
-        with requests.get(MODEL_URL, stream=True, timeout=120) as r:
+def ensure_model(name="yolov8m"):
+    if name not in MODELS:
+        raise RuntimeError(f"detect_model must be one of: {', '.join(MODELS)}")
+    path = HERE / "models" / f"{name}.onnx"
+    if not path.exists():
+        print(f"Downloading {path.name} (first run only)...")
+        path.parent.mkdir(exist_ok=True)
+        with requests.get(MODEL_URL.format(name), stream=True, timeout=120) as r:
             r.raise_for_status()
-            part = MODEL_PATH.with_suffix(".part")
+            part = path.with_suffix(".part")
             with part.open("wb") as f:
                 for chunk in r.iter_content(1 << 20):
                     f.write(chunk)
-            part.replace(MODEL_PATH)
-    return str(MODEL_PATH)
+            part.replace(path)
+    return str(path)
 
 
-def detect(image, net, conf_thresh=0.22, iou_thresh=0.45):
-    h, w = image.shape[:2]
-    # Mildly sharpen low-resolution frames so object edges are clearer
-    if w < 900:
-        blur = cv2.GaussianBlur(image, (0, 0), 1.2)
-        image = cv2.addWeighted(image, 1.35, blur, -0.35, 0)
+def load(name="yolov8m"):
+    return cv2.dnn.readNetFromONNX(ensure_model(name))
+
+
+def regions(w, h, tiles):
+    """The whole picture, plus four overlapping quarters so that far away people are seen larger."""
+    whole = [(0, 0, w, h)]
+    if not tiles or w < 960:
+        return whole
+    tw, th = int(w * 0.6), int(h * 0.6)
+    return whole + [(x, y, tw, th) for x in (0, w - tw) for y in (0, h - th)]
+
+
+def detect(image, net, conf_thresh=0.35, iou_thresh=0.5, tiles=True, keep=None):
+    """[(name, confidence, [x, y, width, height])]"""
+    keep = set(keep or CLASSROOM)
+    full_h, full_w = image.shape[:2]
     size = 640
-    scale = min(size / w, size / h)
-    nw, nh = int(w * scale), int(h * scale)
-    resized = cv2.resize(image, (nw, nh))
-    canvas = np.full((size, size, 3), 114, dtype=np.uint8)
-    canvas[:nh, :nw] = resized
-
-    blob = cv2.dnn.blobFromImage(canvas, 1 / 255.0, (size, size), swapRB=True, crop=False)
-    net.setInput(blob)
-    preds = net.forward()[0]  # shape: (84, 8400)
-    preds = preds.T  # shape: (8400, 84)
-
     boxes, scores, class_ids = [], [], []
-    for row in preds:
-        cls_scores = row[4:]
-        cid = int(np.argmax(cls_scores))
-        conf = float(cls_scores[cid])
-        if conf >= conf_thresh:
-            cx, cy, bw, bh = row[:4]
-            x = int((cx - bw / 2) / scale)
-            y = int((cy - bh / 2) / scale)
-            boxes.append([x, y, int(bw / scale), int(bh / scale)])
-            scores.append(conf)
-            class_ids.append(cid)
+    for left, top, w, h in regions(full_w, full_h, tiles):
+        scale = min(size / w, size / h)
+        resized = cv2.resize(image[top:top + h, left:left + w], (int(w * scale), int(h * scale)))
+        canvas = np.full((size, size, 3), 114, dtype=np.uint8)
+        canvas[:resized.shape[0], :resized.shape[1]] = resized
+        net.setInput(cv2.dnn.blobFromImage(canvas, 1 / 255.0, (size, size), swapRB=True, crop=False))
+        preds = net.forward()[0].T  # (8400, 84)
+        ids = preds[:, 4:].argmax(axis=1)
+        confs = preds[np.arange(len(preds)), 4 + ids]
+        for row, cid, conf in zip(preds[confs >= conf_thresh], ids[confs >= conf_thresh], confs[confs >= conf_thresh]):
+            if COCO_CLASSES[cid] not in keep:
+                continue
+            cx, cy, bw, bh = row[:4] / scale
+            x1, y1, x2, y2 = cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2
+            # A box cut off by the edge of a quarter is half an object; another view has all of it.
+            if ((left and x1 < 4) or (top and y1 < 4)
+                    or (left + w < full_w and x2 > w - 4) or (top + h < full_h and y2 > h - 4)):
+                continue
+            boxes.append([int(x1 + left), int(y1 + top), int(x2 - x1), int(y2 - y1)])
+            scores.append(float(conf))
+            class_ids.append(int(cid))
 
-    indices = cv2.dnn.NMSBoxes(boxes, scores, conf_thresh, iou_thresh)
-    results = []
-    if len(indices) > 0:
-        for i in indices.flatten():
-            results.append((COCO_CLASSES[class_ids[i]], scores[i], boxes[i]))
-    return results
+    if not boxes:
+        return []
+    # Duplicates are removed per kind, so a person does not hide the chair behind them.
+    indices = cv2.dnn.NMSBoxesBatched(boxes, scores, class_ids, conf_thresh, iou_thresh)
+    return [(COCO_CLASSES[class_ids[i]], scores[i], boxes[i]) for i in np.array(indices).flatten()]
 
 
 def grab_frame(rtsp_url):
@@ -115,7 +131,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--image", help="Path to a local image instead of live camera")
     p.add_argument("--class", dest="cls", help="Class name in config.json")
-    p.add_argument("--conf", type=float, default=0.22, help="Confidence threshold (default 0.22)")
+    p.add_argument("--conf", type=float, default=0.35, help="Confidence threshold (default 0.35)")
+    p.add_argument("--model", default="yolov8m", choices=MODELS)
     args = p.parse_args()
 
     if args.image:
@@ -132,8 +149,10 @@ def main():
         print(f"Capturing frame from {cls}...")
         img = grab_frame(src)
 
-    net = cv2.dnn.readNetFromONNX(ensure_model())
+    net = load(args.model)
+    started = time.time()
     detections = detect(img, net, conf_thresh=args.conf)
+    print(f"Detection took {time.time() - started:.1f} seconds")
 
     counts = Counter(label for label, _, _ in detections)
     for label, conf, (x, y, w, h) in detections:

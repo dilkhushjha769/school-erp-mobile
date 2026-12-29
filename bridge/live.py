@@ -13,21 +13,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import cv2
+import numpy as np
 import requests
 
 viewers = threading.Semaphore(4)  # each one costs CPU that attendance also needs
-_yolo_lock = threading.Lock()
-_yolo_net = None
-
-
-def _get_yolo():
-    global _yolo_net
-    if _yolo_net is None:
-        with _yolo_lock:
-            if _yolo_net is None:
-                from detect_objects import ensure_model
-                _yolo_net = cv2.dnn.readNetFromONNX(ensure_model())
-    return _yolo_net
 
 
 def my_address(port):
@@ -133,40 +122,171 @@ def _ptz_move(source, direction):
     return True
 
 
-def pictures(source, until, snapshot):
-    """About 10 pictures a second, always the newest, with auto-reconnect."""
-    if isinstance(source, str) and source.startswith(("http://", "https://")) and snapshot(source) is not None:
-        while time.time() < until:
-            yield snapshot(source)
-            time.sleep(0.3)
-        return
-    # The camera's small stream is plenty for watching and much lighter.
-    small = source.replace("subtype=0", "subtype=1").replace("/live/channel0", "/live/channel1") if isinstance(source, str) else source
-    while time.time() < until:
-        video = _open_capture(small)
+class Camera:
+    """One connection to a camera, shared by everyone watching it.
+
+    A thread of its own keeps reading, so only the newest picture is ever kept and delay cannot
+    build up. Object detection runs on another thread, so it never holds the video back.
+    """
+    IDLE = 60  # stays connected this long after the last viewer, so opening again is instant
+
+    def __init__(self, source, small, snapshot, registry, key):
+        self.source, self.small, self.snapshot = source, small, snapshot
+        self.registry, self.key = registry, key
+        self.new = threading.Condition()
+        self.image, self.number, self.at = None, 0, 0.0
+        self.used = time.time()
+        self.boxes, self.detect_until, self.detecting = [], 0.0, False
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _publish(self, image):
+        with self.new:
+            self.image, self.number, self.at = image, self.number + 1, time.time()
+            self.new.notify_all()
+
+    def _finished(self):
+        with _cameras_lock:
+            if time.time() - self.used < self.IDLE:
+                return False
+            self.registry.pop(self.key, None)
+            return True
+
+    def _read(self):
+        source = self.source
+        still = isinstance(source, str) and source.startswith(("http://", "https://"))
+        small = source
+        if self.small and isinstance(source, str):
+            small = source.replace("subtype=0", "subtype=1").replace("/live/channel0", "/live/channel1")
+        while not self._finished():
+            video = None
+            try:
+                if still:
+                    image = self.snapshot(source)
+                    if image is not None:
+                        self._publish(image)
+                        time.sleep(0.2)
+                        continue
+                    still = False  # it is a video stream after all
+                video = _open_capture(small)
+                if not video.isOpened() and small != source:
+                    video.release()
+                    small = source  # this camera has no small stream
+                    continue
+                if not video.isOpened():
+                    print("  live view: cannot open the camera, trying again")
+                shown = 0.0
+                while video.isOpened() and time.time() - self.used < self.IDLE and video.grab():
+                    # Read every picture to stay current, but decode only about 12 a second.
+                    if time.time() - shown >= 0.08:
+                        ok, image = video.retrieve()
+                        if ok:
+                            shown = time.time()
+                            self._publish(image)
+            except Exception as e:  # the message can carry the camera password
+                print(f"  live view camera: {type(e).__name__}")
+            finally:
+                if video is not None:
+                    video.release()
+            time.sleep(1.0)
+
+    def next(self, after, wait):
+        """(number, picture) newer than `after`, or (after, None) if none arrives in time."""
+        self.used = time.time()
+        with self.new:
+            if not self.new.wait_for(lambda: self.number > after, wait):
+                return after, None
+            return self.number, self.image
+
+    def objects(self):
+        """The latest detected objects. Asking keeps the detector running."""
+        with _cameras_lock:
+            self.detect_until = time.time() + 5
+            if not self.detecting:
+                self.detecting = True
+                threading.Thread(target=self._detect, daemon=True).start()
+        return self.boxes
+
+    def _detect(self):
+        done = 0
         try:
-            if not video.isOpened() and small != source:
-                video.release()
-                video = _open_capture(source)
-            if not video.isOpened():
-                time.sleep(1.0)
-                continue
-            video.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-            shown = 0
-            while time.time() < until and video.grab():
-                if time.time() - shown >= 0.10:
-                    ok, image = video.retrieve()
-                    if ok:
-                        shown = time.time()
-                        yield image
+            while time.time() < self.detect_until:
+                done, image = self.next_for_detector(done)
+                if image is not None:
+                    self.boxes = self.detect(image)
+        except Exception as e:
+            print(f"  object detection: {type(e).__name__}: {e}")
+            time.sleep(5)
         finally:
-            video.release()
-        if time.time() < until:
-            time.sleep(0.5)
+            with _cameras_lock:
+                self.detecting, self.boxes = False, []
+
+    def next_for_detector(self, after):
+        with self.new:  # does not count as someone watching
+            if not self.new.wait_for(lambda: self.number > after, 1.0):
+                return after, None
+            return self.number, self.image
+
+
+_cameras = {}
+_cameras_lock = threading.Lock()
+
+
+def camera(source, small, snapshot):
+    key = (str(source), small)
+    with _cameras_lock:
+        found = _cameras.get(key)
+        if found is None:
+            found = _cameras[key] = Camera(source, small, snapshot, _cameras, key)
+        found.used = time.time()
+        return found
+
+
+def _notice(text):
+    image = np.zeros((360, 640, 3), np.uint8)
+    cv2.putText(image, text, (40, 188), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+    return image
+
+
+def draw(image, boxes, scale):
+    for label, conf, box in boxes:
+        x, y, w, h = (int(v * scale) for v in box)
+        color = (0, 200, 0) if label == "person" else (255, 140, 0)
+        cv2.rectangle(image, (x, y), (x + w, y + h), color, 2)
+        cv2.putText(image, f"{label} {conf:.0%}", (x, max(18, y - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
+    people = sum(label == "person" for label, _, _ in boxes)
+    chairs = sum(label == "chair" for label, _, _ in boxes)
+    cv2.rectangle(image, (8, 8), (270, 38), (0, 0, 0), -1)
+    cv2.putText(image, f"People: {people}  Chairs: {chairs}", (14, 29), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+
+
+def pictures(cam, until, detect_on):
+    """The newest picture each time, ready to send. Says so on screen when the camera goes quiet."""
+    number, started = 0, time.time()
+    while time.time() < until:
+        number, image = cam.next(number, 3.0)
+        if image is None:
+            yield _notice("Reconnecting to camera..." if number else "Connecting to camera...")
+            continue
+        scale = min(1.0, 960 / image.shape[1])
+        image = cv2.resize(image, None, fx=scale, fy=scale) if scale < 1 else image.copy()
+        if detect_on:
+            boxes = cam.objects()
+            draw(image, boxes, scale)
+        yield image
 
 
 def start(cfg, snapshot):
     port = cfg.get("live_port", 8090)
+    loaded = {}
+    model_lock = threading.Lock()  # one model, used by one camera at a time
+
+    def find_objects(image):
+        from detect_objects import detect, load
+        with model_lock:
+            if "net" not in loaded:
+                loaded["net"] = load(cfg.get("detect_model", "yolov8m"))
+            return detect(image, loaded["net"], cfg.get("detect_conf", 0.35), tiles=cfg.get("detect_tiles", True),
+                          keep=cfg.get("detect_objects"))
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # the address holds the ticket, so it is not logged
@@ -206,27 +326,10 @@ def start(cfg, snapshot):
                 self.send_header("cache-control", "no-store")
                 self.send_header("access-control-allow-origin", "*")
                 self.end_headers()
-                cached_boxes = []
-                frame_idx = 0
-                for image in pictures(source, int(expires), snapshot):
-                    if image is None:
-                        break
-                    if image.shape[1] > 960:
-                        image = cv2.resize(image, (960, image.shape[0] * 960 // image.shape[1]))
-                    if detect_on:
-                        if frame_idx % 3 == 0:
-                            from detect_objects import detect as run_detect
-                            cached_boxes = run_detect(image, _get_yolo(), conf_thresh=0.22)
-                        frame_idx += 1
-                        chairs = sum(1 for lbl, _, _ in cached_boxes if lbl == "chair")
-                        for lbl, conf, (x, y, w, h) in cached_boxes:
-                            color = (0, 200, 0) if lbl == "chair" else (255, 140, 0)
-                            cv2.rectangle(image, (x, y), (x + w, y + h), color, 2)
-                            cv2.putText(image, f"{lbl} {conf:.2f}", (x, max(18, y - 6)),
-                                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2)
-                        cv2.rectangle(image, (8, 8), (270, 38), (0, 0, 0), -1)
-                        cv2.putText(image, f"Objects: {len(cached_boxes)}  Chairs: {chairs}", (14, 29),
-                                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+                # Detection needs the sharp main stream; watching is fine with the small, lighter one.
+                cam = camera(source, not detect_on, snapshot)
+                cam.detect = find_objects
+                for image in pictures(cam, int(expires), detect_on):
                     jpg = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 70])[1].tobytes()
                     self.wfile.write(b"--f\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n%s\r\n" % (len(jpg), jpg))
             except (ConnectionError, TimeoutError):

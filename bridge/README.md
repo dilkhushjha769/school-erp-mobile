@@ -41,6 +41,22 @@ In the app: class → Camera → **See live camera**.
 | Live view blank on phone | Phone on school Wi-Fi, firewall allowed, router "AP/client isolation" off |
 | Many students "Not seen" | Camera in front, facing faces; use more light or a second camera |
 
+## Faster live view, better detection
+In the camera's settings page:
+- **Sub stream**: H.264 (not H.265), about 704x576, 15 frames a second.
+- **I-frame interval**: the same number as the frame rate. A long interval delays the first picture.
+
+Optional lines in `config.json`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `detect_model` | `yolov8m` | `yolov8s` if the computer is slow, `yolov8l` if it is strong |
+| `detect_tiles` | `true` | Also looks at quarters of the picture to find far away people; `false` is about 5 times faster |
+| `detect_conf` | `0.35` | Higher gives fewer wrong boxes, lower misses fewer |
+
+For attendance, two or three photos per student taken by the class camera itself help most.
+Restart the bridge after updating it.
+
 ## Good to know
 - Get parents' written permission before using children's faces. Photos stay in `faces/` on this computer.
 - The live view uses plain `http` inside the school, so keep the school Wi-Fi password private.

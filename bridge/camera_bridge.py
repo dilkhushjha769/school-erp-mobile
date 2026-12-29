@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import unquote, urlsplit, urlunsplit
 
-os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
+os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay")
 
 import cv2
 import numpy as np
@@ -84,6 +84,11 @@ class Faces:
                 print(f"  skipped {path.name}: needs exactly one face, found {len(faces)}")
                 continue
             known.setdefault(roll, []).append(self.features(image, faces[0]))
+            # The mirror image is a second sample: it helps when a student sits turned the other way.
+            flipped = cv2.flip(image, 1)
+            mirrored = self.find(flipped)
+            if len(mirrored) == 1:
+                known[roll].append(self.features(flipped, mirrored[0]))
         return known
 
     def recognise(self, image, known):
@@ -178,12 +183,12 @@ def scan(faces, cfg, cls, draw=False):
         raise RuntimeError(f"no student photos in {folder.name}")
     sources = cfg["cameras"][cls]
     sources = sources if isinstance(sources, list) else [sources]
-    count, need = cfg.get("frames", 6), cfg.get("seen_in", 2)
+    count, need = cfg.get("frames", 10), cfg.get("seen_in", 2)
     hits, most, small, broken = {}, 0, 0, []
     for n, source in enumerate(sources, 1):
         try:
             read = 0
-            for image in frames(source, count, cfg.get("seconds", 4)):
+            for image in frames(source, count, cfg.get("seconds", 6)):
                 if image is None:
                     continue
                 read += 1
