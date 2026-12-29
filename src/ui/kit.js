@@ -88,6 +88,7 @@ export const Tiles = ({ items, value, onChange }) => (
 export const Status = ({ value }) => {
   const [color, bg, icon] = {
     Approved: [C.good, '#DFF4EC', 'checkmark-circle'], Solved: [C.good, '#DFF4EC', 'checkmark-circle'], Paid: [C.good, '#DFF4EC', 'checkmark-circle'],
+    Rejected: [C.bad, '#FCE5E3', 'close-circle'],
     Waiting: [C.warn, '#FFF0D6', 'time'], Checking: [C.warn, '#FFF0D6', 'time'], Sent: [C.primary, C.soft, 'paper-plane'],
   }[value];
   return (

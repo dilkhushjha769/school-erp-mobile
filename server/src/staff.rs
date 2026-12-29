@@ -1,5 +1,5 @@
 //! Teacher and admin endpoints. A teacher only sees their own class.
-use axum::{extract::{Path, State}, http::StatusCode, Json};
+use axum::{extract::{Path, Query, State}, http::StatusCode, Json};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -14,12 +14,15 @@ pub async fn inbox(State(app): State<App>, user: User) -> Result<Json<Value>> {
     select json_build_object(
       'documents', coalesce((select json_agg(x) from (select s.id as student_id, s.name as student, d.kind, d.name, d.created_at
           from documents d join s on s.id = d.student_id order by d.created_at desc limit 200) x), '[]'),
-      'submissions', coalesce((select json_agg(x) from (select s.id as student_id, s.name as student, w.assignment_key, w.name, w.grade, w.created_at
-          from submissions w join s on s.id = w.student_id order by w.created_at desc limit 200) x), '[]'),
+      'submissions', coalesce((select json_agg(x) from (select s.id as student_id, s.name as student, w.assignment_key, coalesce(h.title, w.assignment_key) as title, w.name, w.grade, w.created_at
+          from submissions w join s on s.id = w.student_id left join homework h on h.id = w.assignment_key
+          order by (w.grade is null) desc, w.created_at desc limit 200) x), '[]'),
       'leaves', coalesce((select json_agg(x) from (select l.id, s.name as student, l.reason, l.from_date, l.to_date, l.status, l.file_name
-          from leaves l join s on s.id = l.student_id order by l.created_at desc limit 200) x), '[]'),
+          from leaves l join s on s.id = l.student_id order by (l.status = 'Waiting') desc, l.created_at desc limit 200) x), '[]'),
       'tickets', coalesce((select json_agg(x) from (select t.id, s.name as student, t.kind, t.topic, t.mood, t.body as text, t.status, t.file_name
-          from tickets t join s on s.id = t.student_id order by t.created_at desc limit 200) x), '[]')
+          from tickets t join s on s.id = t.student_id order by (t.status = 'Sent') desc, t.created_at desc limit 200) x), '[]'),
+      'receipts', coalesce((select json_agg(x) from (select f.id, s.name as student, f.title, f.amount, f.receipt_name
+          from fees f join s on s.id = f.student_id where $1 and f.status = 'Checking' order by f.due_on limit 200) x), '[]')
     )"#;
     let body: Value = sqlx::query_scalar(sql).bind(user.role == "admin").bind(&user.cls).fetch_one(&app.db).await?;
     Ok(Json(body))
@@ -156,5 +159,55 @@ pub async fn set_score(State(app): State<App>, user: User, Path(id): Path<Uuid>,
             on conflict (quiz_id, student_id) do update set score = excluded.score")
         .bind(id).bind(&s.roll).bind(s.score).bind(user.role == "admin").bind(&user.cls).execute(&app.db).await?;
     if done.rows_affected() == 0 { return Err(ApiError::missing()); }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct ForClass { cls: Option<String> }
+
+/// Homework and quizzes of one class.
+pub async fn work(State(app): State<App>, user: User, Query(q): Query<ForClass>) -> Result<Json<Value>> {
+    user.allow(&STAFF)?;
+    let cls = target_class(&user, q.cls)?;
+    let sql = r#"select json_build_object(
+      'homework', coalesce((select json_agg(h) from (
+          select id, subject, title, due_on from homework where cls = $1 order by due_on desc limit 50) h), '[]'),
+      'quizzes', coalesce((select json_agg(q) from (
+          select id, subject, title, held_on, max_score as max,
+            (select count(*) from quiz_scores s where s.quiz_id = z.id) as scored
+          from quizzes z where cls = $1 order by held_on desc limit 50) q), '[]'))"#;
+    let body: Value = sqlx::query_scalar(sql).bind(cls).fetch_one(&app.db).await?;
+    Ok(Json(body))
+}
+
+/// Every student of the quiz's class, with the score if one is entered.
+pub async fn scores(State(app): State<App>, user: User, Path(id): Path<Uuid>) -> Result<Json<Value>> {
+    user.allow(&STAFF)?;
+    let sql = r#"select coalesce(json_agg(s order by length(s.roll), s.roll, s.name), '[]') from (
+        select p.name, p.roll, q.score from quizzes z
+        join profiles p on p.cls = z.cls and p.role = 'student'
+        left join quiz_scores q on q.quiz_id = z.id and q.student_id = p.id
+        where z.id = $1 and ($2 or z.cls = $3)) s"#;
+    let body: Value = sqlx::query_scalar(sql).bind(id).bind(user.role == "admin").bind(&user.cls).fetch_one(&app.db).await?;
+    Ok(Json(body))
+}
+
+#[derive(Deserialize)]
+pub struct Grade { grade: String }
+
+pub async fn grade_work(State(app): State<App>, user: User, Path((student, key)): Path<(Uuid, String)>, Json(g): Json<Grade>) -> Result<StatusCode> {
+    user.allow(&STAFF)?;
+    if !["A+", "A", "B", "C", "D"].contains(&g.grade.as_str()) { return Err(ApiError::bad("Unknown grade")); }
+    let sql = "with u as (update submissions w set grade = $3 from profiles p
+          where w.student_id = $1 and w.assignment_key = $2 and p.id = w.student_id and ($4 or p.cls = $5)
+          returning w.student_id, w.assignment_key)
+        insert into notices (student_id, type, title, href)
+        select student_id, 'work', 'Work graded: ' || $3, '/assignments?focus=' || assignment_key from u
+        returning student_id, title, href";
+    let sent: Vec<(Uuid, String, String)> = sqlx::query_as(sql)
+        .bind(student).bind(key).bind(g.grade).bind(user.role == "admin").bind(&user.cls)
+        .fetch_all(&app.db).await?;
+    if sent.is_empty() { return Err(ApiError::missing()); }
+    app.push(sent.into_iter().map(|(student, title, href)| Message { student, title, href }).collect());
     Ok(StatusCode::NO_CONTENT)
 }

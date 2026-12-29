@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, T, Button, Section, st } from '../../ui/kit';
@@ -21,6 +21,18 @@ export default function TeacherHome() {
     staff.classes(dayIso(today())).then(setClasses).catch((e) => setError(e.message));
   }, []);
   useFocusEffect(load);
+
+  // Requests waiting for an answer. A failure only hides the count.
+  const [waiting, setWaiting] = useState(0);
+  useFocusEffect(useCallback(() => {
+    staff.inbox().then((i) => setWaiting(i.leaves.filter((x) => x.status === 'Waiting').length + i.submissions.filter((x) => !x.grade).length
+      + i.tickets.filter((x) => x.status === 'Sent').length + (i.receipts?.length ?? 0))).catch(() => setWaiting(0));
+  }, []));
+  const actions = [
+    ['Requests', 'file-tray-full-outline', '/teacher/requests', waiting],
+    ['Class work', 'book-outline', '/teacher/work'],
+    ['Send notice', 'megaphone-outline', '/teacher/notice'],
+  ];
 
   // Only the in-charge class has attendance. (A server without the flag only sends in-charge classes.)
   const mine = (classes ?? []).filter((c) => c.incharge !== false);
@@ -45,6 +57,21 @@ export default function TeacherHome() {
           <Ionicons name={pending ? 'time-outline' : 'checkmark-circle'} size={40} color={C.bus} />
         </Card>
       )}
+
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {actions.map(([label, icon, path, count]) => (
+          <Pressable key={label} accessibilityRole="button" accessibilityLabel={count ? `${label}, ${count} waiting` : label}
+            onPress={() => router.push(path)} style={({ pressed }) => [st.tile, { minHeight: 88 }, pressed && { opacity: 0.7 }]}>
+            <Ionicons name={icon} size={26} color={C.primary} />
+            <T s={12} w="m">{label}</T>
+            {!!count && (
+              <View style={{ position: 'absolute', top: 8, right: 8, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center' }}>
+                <T s={11} w="b" c="#fff">{count > 99 ? '99+' : count}</T>
+              </View>
+            )}
+          </Pressable>
+        ))}
+      </View>
 
       {role === 'admin' && (
         <Card style={st.row} onPress={() => router.push('/teacher/cameras')}>

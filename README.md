@@ -64,6 +64,9 @@ Without a server, "Open teacher panel (demo)" on the Profile tab shows the scree
 | PATCH | `/staff/leaves/{id}` `{"status":"Approved"}` | teacher, admin |
 | POST | `/staff/tickets/{id}/solve` | teacher, admin |
 | PATCH | `/staff/fees/{id}` `{"status":"Paid"}` | admin |
+| GET | `/staff/work?cls=` | teacher, admin |
+| GET | `/staff/quizzes/{id}/scores` | teacher, admin |
+| PATCH | `/staff/submissions/{studentId}/{assignment}` `{"grade":"A"}` | teacher, admin |
 
 ## Notifications
 In Expo Go the app shows a phone notification when it sees a new notice (it checks every 30 seconds while open).

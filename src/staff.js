@@ -19,7 +19,36 @@ let demoCameras = [
 const sample = (cls) => rosters[cls].map((s, i) => ({ student_id: s.id, status: i === 2 ? 'A' : 'P' }));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Sample requests and class work for the demo. They last until the app restarts.
+let requests = {
+  leaves: [{ id: 'l1', student: 'Aarav Sharma', reason: 'Family', from_date: '2026-12-22', to_date: '2026-12-23', status: 'Waiting', file_name: null }],
+  submissions: [{ student_id: '14', student: 'Aarav Sharma', assignment_key: 'a1', title: 'Fractions worksheet', name: 'worksheet.pdf', grade: null }],
+  tickets: [{ id: 't1', student: 'Aarav Sharma', kind: 'Complaint', topic: 'Bus', mood: 'Sad', text: 'The bus was late twice this week.', status: 'Sent', file_name: null }],
+  documents: [{ student_id: '14', student: 'Aarav Sharma', kind: 'medical', name: 'medical.pdf' }],
+  receipts: [],
+};
+const change = (list, match, patch) => { requests = { ...requests, [list]: requests[list].map((x) => (match(x) ? { ...x, ...patch } : x)) }; };
+const work = {}; // cls -> { homework, quizzes }
+const workOf = (cls) => (work[cls] ??= { homework: [], quizzes: [] });
+const marksOf = {}; // quiz id -> { roll: score }
+const classOfQuiz = (id) => Object.keys(work).find((cls) => work[cls].quizzes.some((q) => q.id === id));
+
 const demo = {
+  inbox: async () => requests,
+  file: async () => null,
+  decideLeave: async (id, status) => change('leaves', (x) => x.id === id, { status }),
+  solveTicket: async (id) => change('tickets', (x) => x.id === id, { status: 'Solved' }),
+  verifyFee: async () => {},
+  gradeWork: async (student, key, grade) => change('submissions', (x) => x.student_id === student && x.assignment_key === key, { grade }),
+  work: async (cls) => ({
+    homework: [...workOf(cls).homework],
+    quizzes: workOf(cls).quizzes.map((q) => ({ ...q, scored: Object.keys(marksOf[q.id] ?? {}).length })),
+  }),
+  addHomework: async ({ cls, ...h }) => { workOf(cls).homework.unshift({ ...h, id: `h${Date.now()}` }); },
+  addQuiz: async ({ cls, ...q }) => { workOf(cls).quizzes.unshift({ ...q, id: `q${Date.now()}` }); },
+  scores: async (id) => (rosters[classOfQuiz(id)] ?? []).map((s) => ({ name: s.name, roll: s.roll, score: marksOf[id]?.[s.roll] ?? null })),
+  setScore: async (id, roll, score) => { (marksOf[id] ??= {})[roll] = score; },
+  announce: async () => {},
   classes: async (date) => Object.entries(rosters).map(([cls, list]) => {
     const marks = Object.values(sheets[`${cls}|${date}`] ?? {});
     return { cls, ...teaching[cls], auto: times[cls], students: list.length, marked: marks.length, present: marks.filter((v) => v !== 'A').length };
@@ -45,6 +74,18 @@ const demo = {
 };
 
 const real = {
+  inbox: () => api.inbox(),
+  file: async (kind, id, key) => (await api.staffFile(kind, id, key)).url,
+  decideLeave: (id, status) => api.decideLeave(id, status),
+  solveTicket: (id) => api.solveTicket(id),
+  verifyFee: (id, status) => api.verifyFee(id, status),
+  gradeWork: (student, key, grade) => api.gradeWork(student, key, grade),
+  work: (cls) => api.staffWork(cls),
+  addHomework: (homework) => api.addHomework(homework),
+  addQuiz: (quiz) => api.addQuiz(quiz),
+  scores: (id) => api.scores(id),
+  setScore: (id, roll, score) => api.setScore(id, roll, score),
+  announce: (title, cls) => api.announce(title, cls),
   classes: () => api.staffClasses(),
   roster: (cls, date) => api.roster(cls, date),
   schedule: (cls, time) => api.setSchedule(cls, time),

@@ -5,6 +5,14 @@ import * as ImagePicker from 'expo-image-picker';
 export const MAX_MB = 10;
 export const say = (title, message) => (Platform.OS === 'web' ? window.alert(`${title}\n${message}`) : Alert.alert(title, message));
 
+// Resolves true only if the person confirms.
+export const ask = (title, message, yes) => (Platform.OS === 'web'
+  ? Promise.resolve(window.confirm(`${title}\n${message}`))
+  : new Promise((done) => Alert.alert(title, message, [
+    { text: 'Cancel', style: 'cancel', onPress: () => done(false) },
+    { text: yes, onPress: () => done(true) },
+  ], { cancelable: true, onDismiss: () => done(false) })));
+
 const check = (file) => {
   if (file.size > MAX_MB * 1024 * 1024) { say('File too big', `Choose a file under ${MAX_MB} MB.`); return null; }
   return file;
