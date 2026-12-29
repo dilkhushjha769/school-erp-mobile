@@ -38,6 +38,7 @@ In the app: class → Camera → **See live camera**.
 |---|---|
 | No camera found | Same router? Camera powered? RTSP on? |
 | "No picture" | Wrong password or channel |
+| Video keeps stopping or reconnecting | Stop the bridge, run `python check_stream.py`; camera or computer by cable instead of Wi-Fi |
 | Live view blank on phone | Phone on school Wi-Fi, firewall allowed, router "AP/client isolation" off |
 | Many students "Not seen" | Camera in front, facing faces; use more light or a second camera |
 
@@ -51,7 +52,7 @@ Optional lines in `config.json`:
 | Setting | Default | Meaning |
 |---|---|---|
 | `detect_model` | `yolov8m` | `yolov8s` if the computer is slow, `yolov8l` if it is strong |
-| `detect_tiles` | `true` | Also looks at quarters of the picture to find far away people; `false` is about 5 times faster |
+| `detect_tiles` | `false` | `true` also looks at quarters of the picture to find far away people, but is about 5 times slower |
 | `detect_conf` | `0.35` | Higher gives fewer wrong boxes, lower misses fewer |
 
 For attendance, two or three photos per student taken by the class camera itself help most.

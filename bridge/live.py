@@ -220,7 +220,10 @@ class Camera:
             while time.time() < self.detect_until:
                 done, image = self.next_for_detector(done)
                 if image is not None:
+                    started = time.time()
                     self.boxes = self.detect(image)
+                    # Rest as long as the work took (at most 2 seconds), so the video keeps the processor.
+                    time.sleep(min(time.time() - started, 2.0))
         except Exception as e:
             print(f"  object detection: {type(e).__name__}: {e}")
             time.sleep(5)
@@ -286,6 +289,7 @@ def pictures(cam, until, detect_on):
 
 def start(cfg, snapshot):
     port = cfg.get("live_port", 8090)
+    cv2.setNumThreads(max(1, (os.cpu_count() or 2) // 2))  # detection must not take every core from the video
     loaded = {}
     model_lock = threading.Lock()  # one model, used by one camera at a time
 
@@ -294,7 +298,7 @@ def start(cfg, snapshot):
         with model_lock:
             if "net" not in loaded:
                 loaded["net"] = load(cfg.get("detect_model", "yolov8m"))
-            return detect(image, loaded["net"], cfg.get("detect_conf", 0.35), tiles=cfg.get("detect_tiles", True),
+            return detect(image, loaded["net"], cfg.get("detect_conf", 0.35), tiles=cfg.get("detect_tiles", False),
                           keep=cfg.get("detect_objects"))
 
     class Handler(BaseHTTPRequestHandler):
