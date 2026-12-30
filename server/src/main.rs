@@ -2,6 +2,7 @@ mod attendance;
 mod auth;
 mod error;
 mod files;
+mod finance;
 mod push;
 mod staff;
 mod student;
@@ -106,6 +107,17 @@ async fn main() {
         .route("/staff/leaves/{id}", patch(staff::decide_leave))
         .route("/staff/tickets/{id}/solve", post(staff::solve_ticket))
         .route("/staff/fees/{id}", patch(staff::verify_fee))
+        .route("/finance", get(finance::overview))
+        .route("/finance/fees", post(finance::add_fee))
+        .route("/finance/fees/{id}/pay", post(finance::collect_fee))
+        .route("/finance/fees/{id}/remind", post(finance::remind))
+        .route("/finance/staff/{id}", axum::routing::put(finance::set_staff))
+        .route("/finance/staff/{id}/pay", post(finance::pay_staff))
+        .route("/finance/categories", post(finance::add_category))
+        .route("/finance/categories/{id}", delete(finance::remove_category))
+        .route("/finance/expenses", post(finance::add_expense))
+        .route("/finance/payments/{id}", delete(finance::undo))
+        .route("/finance/school", axum::routing::put(finance::set_school))
         .layer(DefaultBodyLimit::max(files::MAX_BYTES + 64 * 1024))
         .layer(CompressionLayer::new())
         .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(60)))

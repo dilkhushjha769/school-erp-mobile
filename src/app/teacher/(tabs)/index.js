@@ -11,6 +11,7 @@ import { staff, today } from '../../../staff';
 import { dayIso, MONTHS } from '../../../ui/dates';
 import { dayPlan, toMins } from '../../../ui/teacherSchedule';
 import Icon from '../../../ui/Icon';
+import { Wallet } from '../../../ui/financeArt';
 import { useStore } from '../../../store';
 
 export default function TeacherHome() {
@@ -152,6 +153,14 @@ export default function TeacherHome() {
           </Pressable>
         ))}
       </View>
+
+      {role === 'admin' && (
+        <Card style={[st.row, { backgroundColor: C.ink }]} onPress={() => router.push('/teacher/finance')}>
+          <Wallet width={76} />
+          <T w="b" s={17} c="#fff" style={{ flex: 1 }}>Finance</T>
+          <Ionicons name="arrow-forward-circle" size={30} color={C.bus} />
+        </Card>
+      )}
 
       {role === 'admin' && (
         <Card style={st.row} onPress={() => router.push('/teacher/cameras')}>

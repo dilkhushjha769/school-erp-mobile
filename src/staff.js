@@ -2,6 +2,7 @@
 import { api, live } from './api';
 import * as data from './data';
 import { dayIso } from './ui/dates';
+import { financeDemo } from './ui/financeDemo';
 import { demoSalary, demoTimetable } from './ui/teacherSchedule';
 
 export const today = () => (live ? new Date() : new Date(data.NOW.year, 11, data.NOW.date));
@@ -53,6 +54,7 @@ const classOfQuiz = (id) => Object.keys(work).find((cls) => work[cls].quizzes.so
 
 const sent = []; // announcements made in the demo
 const demo = {
+  ...financeDemo,
   timetable: async () => demoTimetable,
   salary: async () => demoSalary,
   announcements: async () => [...sent],
@@ -109,6 +111,17 @@ const demo = {
 };
 
 const real = {
+  finance: (month) => api.finance(month),
+  addFee: (fee) => api.addFee(fee),
+  collectFee: (id, pay) => api.collectFee(id, pay),
+  remindFee: (id) => api.remindFee(id),
+  setStaffPay: (id, pay) => api.setStaffPay(id, pay),
+  payStaff: (id, pay) => api.payStaff(id, pay),
+  addCategory: (category) => api.addCategory(category),
+  removeCategory: (id) => api.removeCategory(id),
+  addExpense: (expense) => api.addExpense(expense),
+  undoPayment: (id) => api.undoPayment(id),
+  saveSchool: (school) => api.saveSchool(school),
   timetable: () => api.timetable(),
   salary: () => api.salary(),
   announcements: () => api.announcements(),

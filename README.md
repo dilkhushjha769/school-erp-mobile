@@ -20,11 +20,15 @@ Scan the QR code with Expo Go (it must support this project's Expo SDK 58), or p
 - Admin screens (teachers have attendance only so far)
 - Fees: online payment is demo-only and hidden with a real backend; connect a payment gateway and verify payments on the server
 
+## Finance (admin)
+Sign in as a user with `role = 'admin'` and open **Finance** on the home screen. It covers fees, staff salaries, expenses and categories.
+Payments are recorded, not processed: the app shows the school's UPI code for fees and opens a UPI app for salaries, then the admin confirms the money moved.
+
 ## Backend (Rust + Supabase)
 The app signs in with Supabase Auth and sends everything else to the Rust API in `server/`.
 
 1. Create a Supabase project (pick the region nearest your school).
-2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql`, `0003_classes.sql`, `0004_attendance.sql`, `0005_teaching.sql`, `0006_cameras.sql` and `0007_teacher_panel.sql`, in the SQL editor.
+2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql`, `0003_classes.sql`, `0004_attendance.sql`, `0005_teaching.sql`, `0006_cameras.sql`, `0007_teacher_panel.sql`, `0008_homework_auto.sql` and `0009_finance.sql`, in the SQL editor.
 3. Add a user under Authentication, then give it a school profile:
 
        insert into profiles (id, role, name, cls, roll, adm)

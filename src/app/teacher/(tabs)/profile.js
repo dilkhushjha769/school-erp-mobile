@@ -132,7 +132,12 @@ export default function TeacherProfile() {
 
       {live
         ? <Button icon="log-out-outline" title="Sign out" onPress={logout} />
-        : <Button icon="swap-horizontal" title="Student view (demo)" onPress={() => setDemoRole('student')} />}
+        : (
+          <>
+            {role !== 'admin' && <Button icon="wallet" title="Admin finance (demo)" onPress={() => { setDemoRole('admin'); router.push('/teacher/finance'); }} />}
+            <Button icon="swap-horizontal" title="Student view (demo)" onPress={() => setDemoRole('student')} />
+          </>
+        )}
 
       <PhotoSheet
         open={sheet}
