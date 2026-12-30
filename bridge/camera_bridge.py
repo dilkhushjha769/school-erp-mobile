@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Camera attendance. Runs on a computer inside the school, on the same network as the cameras.
+"""Camera attendance bridge. Runs on a computer inside the school, on the same network as the cameras.
 
-The cameras are never opened to the internet, and face photos never leave this computer:
-only the roll numbers it recognised are sent to the school server.
+The cameras are never opened to the internet, and raw student face photos never leave this computer
+unless optional Gemini AI classroom QA verification is explicitly enabled.
 
-    python camera_bridge.py                      wait for teachers to ask
-    python camera_bridge.py --test "Class 8 B"   check a camera now; saves test.jpg with the names drawn
+    python camera_bridge.py                      wait for teachers & serve live view
+    python camera_bridge.py --test "Class 8 B"   test accuracy now; saves test.jpg with boxes & scores
 """
 import argparse
 import json
+import logging
 import os
+import re
 import sys
 import threading
 import time
@@ -17,97 +19,31 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import unquote, urlsplit, urlunsplit
 
-os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
-
 import cv2
 import numpy as np
 import requests
 from requests.auth import HTTPBasicAuth, HTTPDigestAuth
 
 import live
+from attendance_engine import (
+    EnrollmentCache,
+    GeminiVerifier,
+    annotate_frame,
+    create_engine,
+    frame_sharpness,
+)
+
+log = logging.getLogger("bridge.camera")
 
 HERE = Path(__file__).resolve().parent
-ZOO = "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models"
-MODELS = {
-    "detect": "face_detection_yunet/face_detection_yunet_2023mar.onnx",
-    "recognise": "face_recognition_sface/face_recognition_sface_2021dec.onnx",
-}
+CAPTURES_DIR = HERE / "captures"
+_enroll_cache = EnrollmentCache()
+_last_captures = {}
+_last_captures_lock = threading.Lock()
 
 
-def model(kind):
-    path = HERE / "models" / Path(MODELS[kind]).name
-    if not path.exists():
-        print(f"Downloading {path.name} (first run only)...")
-        path.parent.mkdir(exist_ok=True)
-        with requests.get(f"{ZOO}/{MODELS[kind]}", stream=True, timeout=120) as r:
-            r.raise_for_status()
-            part = path.with_suffix(".part")
-            with part.open("wb") as f:
-                for chunk in r.iter_content(1 << 20):
-                    f.write(chunk)
-            part.replace(path)
-    return str(path)
-
-
-class Faces:
-    def __init__(self, threshold=0.36, margin=0.04, min_face=32, detect_score=0.65):
-        self.detector = cv2.FaceDetectorYN.create(model("detect"), "", (320, 320), detect_score, 0.3, 5000)
-        self.recogniser = cv2.FaceRecognizerSF.create(model("recognise"), "")
-        self.threshold, self.margin, self.min_face = threshold, margin, min_face
-
-    def find(self, image):
-        self.detector.setInputSize((image.shape[1], image.shape[0]))
-        _, faces = self.detector.detect(image)
-        return [] if faces is None else list(faces)
-
-    def features(self, image, face):
-        f = self.recogniser.feature(self.recogniser.alignCrop(image, face)).flatten()
-        return f / np.linalg.norm(f)
-
-    def enrol(self, folder):
-        """folder/<roll>.jpg or folder/<roll>/*.jpg -> {roll: [features]}"""
-        known = {}
-        for path in sorted(folder.rglob("*")):
-            if path.suffix.lower() not in (".jpg", ".jpeg", ".png"):
-                continue
-            roll = path.parent.name if path.parent != folder else path.stem
-            # imdecode reads paths with any characters, also on Windows.
-            image = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR)
-            if image is None:
-                print(f"  skipped {path.name}: not a picture")
-                continue
-            scale = 1000 / max(image.shape[:2])
-            if scale < 1:
-                image = cv2.resize(image, None, fx=scale, fy=scale)
-            faces = self.find(image)
-            if len(faces) != 1:
-                print(f"  skipped {path.name}: needs exactly one face, found {len(faces)}")
-                continue
-            known.setdefault(roll, []).append(self.features(image, faces[0]))
-            # The mirror image is a second sample: it helps when a student sits turned the other way.
-            flipped = cv2.flip(image, 1)
-            mirrored = self.find(flipped)
-            if len(mirrored) == 1:
-                known[roll].append(self.features(flipped, mirrored[0]))
-        return known
-
-    def recognise(self, image, known):
-        """Returns ([(face, roll or None)], number of faces too small to read)."""
-        faces = self.find(image)
-        usable = [f for f in faces if min(f[2], f[3]) >= self.min_face]
-        candidates = []
-        for i, face in enumerate(usable):
-            feature = self.features(image, face)
-            scores = sorted(((max(float(feature @ k) for k in ks), roll) for roll, ks in known.items()), reverse=True)
-            # Unsure between two students counts as not recognised.
-            if scores and scores[0][0] >= self.threshold and (len(scores) == 1 or scores[0][0] - scores[1][0] >= self.margin):
-                candidates.append((scores[0][0], i, scores[0][1]))
-        names, taken = {}, set()
-        for _, i, roll in sorted(candidates, reverse=True):  # one face per student
-            if roll not in taken:
-                names[i] = roll
-                taken.add(roll)
-        return [(f, names.get(i)) for i, f in enumerate(usable)], len(faces) - len(usable)
+def _safe_name(cls):
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", cls).strip("_") or "class"
 
 
 def snapshot(url):
@@ -126,9 +62,41 @@ def snapshot(url):
     raise RuntimeError("wrong camera user name or password")
 
 
-def frames(source, count, seconds):
-    """Yields up to `count` pictures spread over `seconds`, from a snapshot URL, RTSP stream, video, picture or webcam."""
-    gap = seconds / count
+def _is_local_file(source):
+    return (
+        isinstance(source, str)
+        and not source.lower().startswith(("rtsp://", "rtsps://", "http://", "https://"))
+        and os.path.exists(source)
+    )
+
+
+def _frames_from_file(source, count, seconds):
+    gap = seconds / max(1, count)
+    video = cv2.VideoCapture(source)
+    try:
+        if not video.isOpened():
+            raise RuntimeError("cannot open the video file")
+        start, taken = time.monotonic(), 0
+        total = video.get(cv2.CAP_PROP_FRAME_COUNT)
+        step = max(1, int(total // count)) if total > 0 else 0
+        index = 0
+        while taken < count and time.monotonic() - start < seconds + 20:
+            if not video.grab():
+                break
+            due = index % step == 0 if step else time.monotonic() - start >= taken * gap
+            index += 1
+            if due:
+                ok, image = video.retrieve()
+                if ok and live._is_valid_frame(image):
+                    taken += 1
+                    yield image
+    finally:
+        video.release()
+
+
+def frames(source, count, seconds, *, release_when_done=False, settings=None):
+    """Yields up to `count` pictures spread over `seconds`, reusing live.py's shared Camera."""
+    gap = seconds / max(1, count)
     if isinstance(source, str) and source.startswith(("http://", "https://")):
         first = snapshot(source)
         if first is not None:
@@ -137,85 +105,200 @@ def frames(source, count, seconds):
                 time.sleep(gap)
                 yield snapshot(source)
             return
-    video = cv2.VideoCapture(
-        source,
-        cv2.CAP_FFMPEG,
-        [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 10000, cv2.CAP_PROP_READ_TIMEOUT_MSEC, 10000],
-    )
+
+    if _is_local_file(source):
+        yield from _frames_from_file(source, count, seconds)
+        return
+
+    cam_id = live.sanitize_source(source)
+    cam = live.camera(source, snapshot, settings=settings)
+    start = time.monotonic()
+    deadline = start + max(float(seconds), 1.0) + 20.0
+    taken = 0
+    seen_number = 0
     try:
-        if not video.isOpened():
-            raise RuntimeError("cannot open the camera")
-        start, taken = time.time(), 0
-        total = video.get(cv2.CAP_PROP_FRAME_COUNT)  # above 0 only for files
-        step = max(1, int(total // count)) if total > 0 else 0
-        index = 0
-        while taken < count and time.time() - start < seconds + 20:
-            # Keep reading a live stream so the picture we take is current, not buffered.
-            if not video.grab():
-                break
-            due = index % step == 0 if step else time.time() - start >= taken * gap
-            index += 1
-            if due:
-                ok, image = video.retrieve()
-                if ok:
+        with cam.sharp_mode():
+            while taken < count and time.monotonic() < deadline:
+                wait = min(3.0, max(0.2, deadline - time.monotonic()))
+                prefer_sharp = (time.monotonic() - start) < 4.0
+                next_num, image = cam.next_for_scan(seen_number, wait, require_sharp=prefer_sharp)
+                if image is None:
+                    if prefer_sharp:
+                        continue
+                    st = cam.status()
+                    log.debug(
+                        "cam=%s event=scan_wait health=%s last_frame_age=%s taken=%d/%d",
+                        cam_id, st["health"], st["last_frame_age_s"], taken, count,
+                    )
+                    continue
+                seen_number = next_num
+                if not live._is_valid_frame(image):
+                    continue
+                if taken == 0 or (time.monotonic() - start) >= taken * gap:
                     taken += 1
                     yield image
     finally:
-        video.release()
+        if release_when_done:
+            live.release_camera(source)
 
 
-enrolled = {}  # folder -> (what was in it, features), so unchanged photos are read once
+def students(engine, folder):
+    return _enroll_cache.get(engine, folder)
 
 
-def students(faces, folder):
-    if not folder.is_dir():
-        return {}
-    stamp = sorted((str(p), p.stat().st_mtime_ns) for p in folder.rglob("*") if p.is_file())
-    if enrolled.get(folder, (None,))[0] != stamp:
-        enrolled[folder] = (stamp, faces.enrol(folder))
-    return enrolled[folder][1]
+def _save_capture(cls, image, results, gemini_info, camera_index=None):
+    CAPTURES_DIR.mkdir(parents=True, exist_ok=True)
+    annotated = image.copy()
+    annotate_frame(annotated, results, scale=1.0, gemini_info=gemini_info)
+    suffix = f"_{camera_index}" if camera_index is not None else ""
+    out_path = CAPTURES_DIR / f"{_safe_name(cls)}{suffix}_latest.jpg"
+    cv2.imwrite(str(out_path), annotated, [cv2.IMWRITE_JPEG_QUALITY, 88])
+    return out_path
 
 
-def scan(faces, cfg, cls, draw=False):
+def get_last_capture_path(cls):
+    with _last_captures_lock:
+        info = _last_captures.get(cls)
+        return info.get("path") if info else None
+
+
+def get_last_capture_meta(cls):
+    with _last_captures_lock:
+        info = _last_captures.get(cls)
+        return dict(info["meta"]) if info else None
+
+
+def scan(engine, cfg, cls, draw=False, *, release_when_done=False, gemini=None, quick=False):
+    """Capture multiple high-res frames, pick the sharpest, run accurate voting recognition + optional Gemini QA."""
     folder = HERE / cfg.get("faces", "faces") / cls
-    known = students(faces, folder)
+    known = students(engine, folder)
     if not known:
         raise RuntimeError(f"no student photos in {folder.name}")
-    sources = cfg["cameras"][cls]
+
+    cams = cfg.get("cameras", {})
+    sources = cams[cls]
     sources = sources if isinstance(sources, list) else [sources]
-    count, need = cfg.get("frames", 10), cfg.get("seen_in", 2)
-    hits, most, small, broken = {}, 0, 0, []
+    count = int(cfg.get("quick_frames", 4)) if quick else int(cfg.get("frames", 12))
+    need = 1 if quick else int(cfg.get("seen_in", 2))
+    duration = float(cfg.get("quick_seconds", 2.5)) if quick else float(cfg.get("seconds", 7))
+    min_sharpness = float(cfg.get("min_face_sharpness", 18.0))
+    scan_settings = live._extract_settings(cfg)
+
+    hits = {}          # roll -> count of frames matched
+    score_sums = {}    # roll -> cumulative cosine score
+    score_max = {}     # roll -> peak cosine score
+    most_faces = 0
+    small_total = 0
+    blurry_total = 0
+    broken = []
+    best_frame = None
+    best_results = []
+    best_quality = -1.0
+    best_cam_idx = None
+
+    started = time.monotonic()
     for n, source in enumerate(sources, 1):
+        cam_id = live.sanitize_source(source)
         try:
             read = 0
-            for image in frames(source, count, cfg.get("seconds", 6)):
+            for image in frames(
+                source,
+                count,
+                duration,
+                release_when_done=release_when_done,
+                settings=scan_settings,
+            ):
                 if image is None:
                     continue
                 read += 1
-                found, tiny = faces.recognise(image, known)
-                most, small = max(most, len(found) + tiny), max(small, tiny)
-                for face, roll in found:
+                results, tiny, blurry = engine.recognise(image, known, min_sharpness=min_sharpness)
+                most_faces = max(most_faces, len(results) + tiny)
+                small_total = max(small_total, tiny)
+                blurry_total = max(blurry_total, blurry)
+
+                recognised_here = 0
+                for item in results:
+                    roll = item["roll"]
                     if roll:
+                        recognised_here += 1
                         hits[roll] = hits.get(roll, 0) + 1
+                        score_sums[roll] = score_sums.get(roll, 0.0) + item["score"]
+                        score_max[roll] = max(score_max.get(roll, 0.0), item["score"])
+
+                sharp = min(frame_sharpness(image), 600.0) / 600.0
+                quality = recognised_here * 2.5 + len(results) * 0.6 + sharp
+                if quality > best_quality:
+                    best_quality = quality
+                    best_frame = image.copy()
+                    best_results = results
+                    best_cam_idx = n if len(sources) > 1 else None
+
                 if draw:
-                    for face, roll in found:
-                        x, y, w, h = (int(v) for v in face[:4])
-                        cv2.rectangle(image, (x, y), (x + w, y + h), (0, 160, 0) if roll else (0, 0, 220), 2)
-                        cv2.putText(image, roll or "?", (x, max(15, y - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 160, 0), 2)
-                    cv2.imwrite(str(HERE / (f"test-{n}.jpg" if len(sources) > 1 else "test.jpg")), image)
+                    annotated = image.copy()
+                    annotate_frame(annotated, results)
+                    out = HERE / (f"test-{n}.jpg" if len(sources) > 1 else "test.jpg")
+                    cv2.imwrite(str(out), annotated)
             if not read:
                 raise RuntimeError("no picture from the camera")
-        except Exception as e:  # one dead camera must not hide the others
-            # The message can carry the camera password, so only its type is printed for unknown errors.
-            print(f"  camera {n}: {e if isinstance(e, RuntimeError) else type(e).__name__}")
+        except Exception as e:
+            log.warning(
+                "cam=%s camera_index=%d event=scan_error error=%s",
+                cam_id, n, e if isinstance(e, RuntimeError) else type(e).__name__,
+            )
             broken.append(n)
+
     if len(broken) == len(sources):
         raise RuntimeError("Camera not reachable. Check its power and address.")
-    # A single glimpse can be a mistake, so a student must be seen in several pictures.
-    rolls = sorted(r for r, n in hits.items() if n >= need)
-    if small:
-        print(f"  {small} faces too small to read: move the camera closer or use its higher resolution stream")
-    return {"rolls": rolls, "faces": most}
+
+    # Temporal consensus: accept if seen in `need` frames OR seen once with very high confidence.
+    high_conf_bypass = float(cfg.get("single_frame_high_conf", 0.56))
+    rolls = sorted(
+        r for r, cnt in hits.items()
+        if cnt >= need or (cnt == 1 and score_max.get(r, 0.0) >= high_conf_bypass)
+    )
+
+    gemini_info = None
+    if gemini is not None and gemini.enabled and best_frame is not None:
+        gemini_info = gemini.verify_classroom(
+            best_frame,
+            recognised_count=len(rolls),
+            total_enrolled=len(known),
+            faces_detected=most_faces,
+        )
+
+    capture_path = None
+    if best_frame is not None:
+        capture_path = _save_capture(cls, best_frame, best_results, gemini_info, best_cam_idx)
+
+    elapsed_ms = int((time.monotonic() - started) * 1000)
+    confidence = {
+        r: round(score_sums[r] / max(1, hits[r]), 3)
+        for r in rolls
+    }
+
+    if small_total:
+        log.info("  %d faces too small to read: move camera closer or use main high-res stream", small_total)
+    if blurry_total:
+        log.info("  %d blurry faces skipped (low sharpness)", blurry_total)
+
+    meta = {
+        "cls": cls,
+        "engine": getattr(engine, "name", "unknown"),
+        "rolls": rolls,
+        "confidence": confidence,
+        "faces": most_faces,
+        "enrolled": len(known),
+        "too_small": small_total,
+        "blurry": blurry_total,
+        "elapsed_ms": elapsed_ms,
+        "captured_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "ai": gemini_info,
+    }
+    if capture_path is not None:
+        with _last_captures_lock:
+            _last_captures[cls] = {"path": str(capture_path), "meta": meta}
+
+    return meta
 
 
 def sync_cameras(api, headers, cfg, fallback):
@@ -225,59 +308,120 @@ def sync_cameras(api, headers, cfg, fallback):
             sys.exit('Wrong "key". It must match CAMERA_KEY on the server.')
         if r.ok:
             remote = r.json().get("cameras") or {}
-            next_cams = remote if remote else fallback
+            next_cams = dict(remote if remote else fallback)
             if next_cams != cfg["cameras"]:
                 cfg["cameras"] = next_cams
-                print(f"Synced cameras: {', '.join(next_cams) if next_cams else 'none yet'}")
+                log.info("Synced cameras: %s", ", ".join(next_cams) if next_cams else "none yet")
     except requests.RequestException:
         pass
 
 
-def serve(make_faces, cfg):
+def _make_gemini(cfg):
+    return GeminiVerifier(
+        api_key=cfg.get("gemini_api_key"),
+        model=cfg.get("gemini_model", "gemini-2.5-flash"),
+        enabled=cfg.get("gemini_enabled"),
+        timeout=cfg.get("gemini_timeout_s", 25),
+    )
+
+
+def serve(make_engine, cfg):
+    live.configure_logging()
     api = cfg["api"].rstrip("/")
     headers = {"x-camera-key": cfg["key"]}
     fallback = dict(cfg.get("cameras", {}))
     cfg["cameras"] = dict(fallback)
-    local = threading.local()  # the face models cannot be shared between threads
+    local = threading.local()  # face models are kept thread-local for safety
+    gemini = _make_gemini(cfg)
+    if gemini.enabled:
+        log.info("Gemini AI verification ENABLED (model=%s)", gemini.model)
+    else:
+        log.info("Gemini AI verification disabled (set GEMINI_API_KEY or gemini_api_key to enable)")
+
     running = {}
     last_sync = 0.0
 
-    def read(cls, job):
-        print(f"{time.strftime('%H:%M:%S')} reading {cls}")
-        try:
-            if not hasattr(local, "faces"):
-                local.faces = make_faces()
-            result = scan(local.faces, cfg, cls)
-            print(f"  {cls}: recognised {len(result['rolls'])} of {result['faces']} faces")
-        except Exception as e:
-            result = {"error": str(e) if isinstance(e, RuntimeError) else "The camera program had a problem."}
-            print(f"  {cls} failed: {result['error']}")
-        try:
-            requests.post(f"{api}/camera/jobs/{job}", json=result, headers=headers, timeout=15).raise_for_status()
-        except requests.RequestException as e:
-            print(f"  {cls}: could not send the result ({type(e).__name__})")
+    def get_local_engine():
+        if not hasattr(local, "engine"):
+            local.engine = make_engine()
+        return local.engine
 
-    address = live.start(cfg, snapshot)
+    def read(cls, job):
+        log.info("reading %s", cls)
+        try:
+            result = scan(get_local_engine(), cfg, cls, gemini=gemini)
+            log.info(
+                "%s: recognised %d/%d enrolled (%d faces, %dms, engine=%s)",
+                cls, len(result["rolls"]), result["enrolled"], result["faces"],
+                result["elapsed_ms"], result["engine"],
+            )
+            payload = {"rolls": result["rolls"], "faces": result["faces"]}
+        except Exception as e:
+            payload = {"error": str(e) if isinstance(e, RuntimeError) else "The camera program had a problem."}
+            log.warning("%s failed: %s", cls, payload["error"])
+        try:
+            requests.post(f"{api}/camera/jobs/{job}", json=payload, headers=headers, timeout=15).raise_for_status()
+        except requests.RequestException as e:
+            log.warning("%s: could not send the result (%s)", cls, type(e).__name__)
+
+    def live_face_overlay(cls, image):
+        """Lightweight face recognition hook for Live View 'Attendance AI' mode."""
+        folder = HERE / cfg.get("faces", "faces") / cls
+        engine = get_local_engine()
+        known = students(engine, folder)
+        if not known:
+            # Still detect faces even if student photos aren't enrolled yet.
+            faces = engine.find(image, use_tiles=False) if hasattr(engine, "find") else []
+            return [
+                {"box": [int(f[0]), int(f[1]), int(f[2]), int(f[3])], "roll": None, "score": 0.0}
+                for f in faces
+            ]
+        # Skip heavy tiling in live overlay for smooth real-time speed.
+        results, _, _ = engine.recognise(image, known, min_sharpness=12.0, use_tiles=False)
+        return results
+
+    def live_capture(cls):
+        """Instant photo-capture attendance triggered directly from the Live View."""
+        return scan(get_local_engine(), cfg, cls, gemini=gemini, quick=True)
+
+    address = live.start(
+        cfg,
+        snapshot,
+        face_detect=live_face_overlay,
+        capture_fn=live_capture,
+        snapshot_path_fn=get_last_capture_path,
+        gemini_enabled=gemini.enabled,
+        engine_name=cfg.get("face_backend", "auto"),
+    )
     if address:
-        print(f"Live view for phones on this Wi-Fi: {address}")
+        log.info("Live view for phones on this Wi-Fi: %s", address)
+
     sync_cameras(api, headers, cfg, fallback)
-    last_sync = time.time()
-    print(f"Watching for: {', '.join(cfg['cameras']) or 'no cameras yet (waiting for admin)'}")
-    # Several teachers can ask at the same moment, so a few classes are read side by side.
+    last_sync = time.monotonic()
+    log.info("Watching for: %s", ", ".join(cfg["cameras"]) or "no cameras yet (waiting for admin)")
+
     with ThreadPoolExecutor(max_workers=cfg.get("at_once", 4)) as pool:
         while True:
-            if time.time() - last_sync >= 15:
+            if time.monotonic() - last_sync >= 15:
                 sync_cameras(api, headers, cfg, fallback)
-                last_sync = time.time()
-            for cls in list(cfg["cameras"]):
+                last_sync = time.monotonic()
+            cams = cfg["cameras"]
+            for cls in list(cams):
                 busy = sum(not f.done() for f in running.values())
                 if busy >= cfg.get("at_once", 4) or (cls in running and not running[cls].done()):
                     continue
                 try:
-                    sources = cfg["cameras"][cls]
-                    r = requests.get(f"{api}/camera/jobs", params={"cls": cls, "live": address,
-                                     "cameras": len(sources) if isinstance(sources, list) else 1},
-                                     headers=headers, timeout=15)
+                    sources = cams[cls]
+                    r = requests.get(
+                        f"{api}/camera/jobs",
+                        params={
+                            "cls": cls,
+                            "live": address,
+                            "cameras": len(sources) if isinstance(sources, list) else 1,
+                        },
+                        headers=headers,
+                        timeout=15,
+                    )
                     if r.status_code == 401:
                         sys.exit('Wrong "key". It must match CAMERA_KEY on the server.')
                     r.raise_for_status()
@@ -285,25 +429,33 @@ def serve(make_faces, cfg):
                     if job:
                         running[cls] = pool.submit(read, cls, job)
                 except requests.RequestException as e:
-                    print(f"Cannot reach the school server ({type(e).__name__}). Trying again.")
+                    log.warning("Cannot reach the school server (%s). Trying again.", type(e).__name__)
                     time.sleep(5)
             time.sleep(2)
 
 
 def main():
+    live.configure_logging()
     args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     args.add_argument("--config", default=HERE / "config.json", type=Path)
     args.add_argument("--test", metavar="CLASS")
+    args.add_argument("--gemini", action="store_true", help="Force Gemini verification during --test")
     a = args.parse_args()
     cfg = json.loads(a.config.read_text(encoding="utf-8"))
-    def make_faces():
-        return Faces(cfg.get("threshold", 0.36), min_face=cfg.get("min_face", 32), detect_score=cfg.get("detect_score", 0.65))
 
-    faces = make_faces()  # downloads the models before the first request
+    def make_engine():
+        return create_engine(cfg)
+
+    engine = make_engine()
+    log.info("Face engine ready: %s", getattr(engine, "name", "unknown"))
     if a.test:
-        print(scan(faces, cfg, a.test, draw=True))
+        gemini = _make_gemini(cfg)
+        if a.gemini and not gemini.enabled:
+            log.warning("--gemini requested, but no GEMINI_API_KEY / gemini_api_key configured.")
+        result = scan(engine, cfg, a.test, draw=True, release_when_done=True, gemini=gemini)
+        print(json.dumps(result, indent=2))
     else:
-        serve(make_faces, cfg)
+        serve(make_engine, cfg)
 
 
 if __name__ == "__main__":

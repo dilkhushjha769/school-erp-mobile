@@ -453,8 +453,11 @@ pub async fn discover_cameras(user: User) -> Result<Json<Value>> {
         while let Ok(Ok((n, addr))) = tokio::time::timeout_at(deadline, sock.recv_from(&mut buf)).await {
             let text = String::from_utf8_lossy(&buf[..n]);
             let ip = addr.ip().to_string();
-            let xaddr = xml_tag(&text, "d:XAddrs").or_else(|| xml_tag(&text, "XAddrs"))
-                .and_then(|s| s.split_whitespace().next()).unwrap_or("").to_owned();
+            let raw_xaddr = xml_tag(&text, "d:XAddrs").or_else(|| xml_tag(&text, "XAddrs"))
+                .and_then(|s| s.split_whitespace().next()).unwrap_or("");
+            let xaddr = reqwest::Url::parse(raw_xaddr).ok()
+                .and_then(|mut u| { let _ = u.set_host(Some(&ip)); Some(String::from(u)) })
+                .unwrap_or_else(|| raw_xaddr.to_owned());
             let name = text.split("onvif://www.onvif.org/name/").nth(1)
                 .and_then(|s| s.split(|c: char| c.is_whitespace() || c == '<').next())
                 .map(|s| s.replace('_', " "))

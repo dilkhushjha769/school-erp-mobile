@@ -1,6 +1,21 @@
 {
   "api": "https://your-school-server.example.com",
   "key": "same-long-text-as-CAMERA_KEY-on-the-server",
+  "face_backend": "auto",
+  "face_tiles": true,
+  "enhance_lighting": true,
+  "threshold": 0.38,
+  "margin": 0.05,
+  "min_face": 28,
+  "frames": 12,
+  "seen_in": 2,
+  "seconds": 7,
+  "target_fps": 15,
+  "live_max_width": 960,
+  "live_jpeg_quality": 72,
+  "gemini_enabled": false,
+  "gemini_api_key": "",
+  "gemini_model": "gemini-2.5-flash",
   "cameras": {
     "Class 8 B": "rtsp://admin:PASSWORD@192.168.1.64:554/cam/realmonitor?channel=1&subtype=0",
     "Class 8 A": ["rtsp://admin:PASSWORD@192.168.1.65:554/cam/realmonitor?channel=1&subtype=0"]
