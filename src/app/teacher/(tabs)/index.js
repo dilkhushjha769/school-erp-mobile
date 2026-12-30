@@ -140,15 +140,15 @@ export default function TeacherHome() {
         {gridLinks.map(([label, icon, href, badge]) => (
           <Pressable key={label} accessibilityRole="button" onPress={() => router.push(href)}
             style={({ pressed }) => [s.tile, pressed && { opacity: 0.55 }]}>
-            <View style={s.iconWrap}>
-              <Icon name={icon} size={28} />
+            <View>
+              <Icon name={icon} size={34} />
               {badge > 0 && (
                 <View style={s.tileBadge}>
                   <T s={10} w="b" c="#fff">{badge > 9 ? '9+' : badge}</T>
                 </View>
               )}
             </View>
-            <T s={12} style={{ textAlign: 'center', lineHeight: 16 }}>{label}</T>
+            <T s={12} style={{ textAlign: 'center', lineHeight: 17 }}>{label}</T>
           </Pressable>
         ))}
       </View>
@@ -267,31 +267,12 @@ const s = StyleSheet.create({
     marginTop: 14,
     marginBottom: 8,
   },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 14,
-    paddingVertical: 4,
-  },
-  tile: {
-    alignItems: 'center',
-    gap: 7,
-    width: '24%',
-    minHeight: 80,
-  },
-  iconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    backgroundColor: C.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14, paddingVertical: 6 },
+  tile: { alignItems: 'center', gap: 8, width: '24%', minHeight: 80 },
   tileBadge: {
     position: 'absolute',
-    top: -4,
-    right: -4,
+    top: -6,
+    right: -10,
     minWidth: 18,
     height: 18,
     borderRadius: 9,
