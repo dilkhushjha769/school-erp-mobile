@@ -67,7 +67,7 @@ export default function Home() {
       <Card style={[st.row, { backgroundColor: C.bus }]} onPress={() => router.push('/bus')}>
         <Ionicons name="bus" size={28} color={C.ink} />
         <View style={{ flex: 1 }}>
-          <T w="b">Track school bus</T>
+          <T w="b">My bus</T>
           <T s={12}>{`${student.route}, drop at 14:20`}</T>
         </View>
         <Ionicons name="chevron-forward" size={20} color={C.ink} />

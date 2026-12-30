@@ -60,7 +60,7 @@ const Methods = ({ value, onChange }) => (
   </View>
 );
 
-function Qr({ text, size = 188 }) {
+export function Qr({ text, size = 188, label = 'UPI payment code' }) {
   const qr = qrcode(0, 'M');
   qr.addData(text);
   qr.make();
@@ -69,7 +69,7 @@ function Qr({ text, size = 188 }) {
   for (let y = 0; y < n; y += 1) for (let x = 0; x < n; x += 1) if (qr.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
   return (
     <View style={{ alignSelf: 'center' }}>
-      <Svg width={size} height={size} viewBox={`-3 -3 ${n + 6} ${n + 6}`} accessibilityLabel="UPI payment code">
+      <Svg width={size} height={size} viewBox={`-3 -3 ${n + 6} ${n + 6}`} accessibilityLabel={label}>
         <Rect x={-3} y={-3} width={n + 6} height={n + 6} fill="#fff" />
         <Path d={d} fill={C.ink} />
       </Svg>

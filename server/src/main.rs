@@ -1,5 +1,6 @@
 mod attendance;
 mod auth;
+mod bus;
 mod error;
 mod files;
 mod finance;
@@ -78,6 +79,8 @@ async fn main() {
         .route("/camera/config", get(attendance::camera_config))
         .route("/camera/jobs", get(attendance::camera_next))
         .route("/camera/jobs/{id}", post(attendance::camera_result))
+        .route("/me/bus", get(bus::mine).put(bus::set))
+        .route("/staff/bus", get(bus::skips))
         .route("/me/state", get(student::state))
         .route("/me/profile", axum::routing::patch(student::update_profile))
         .route("/me/photo", post(student::set_photo).delete(student::remove_photo))

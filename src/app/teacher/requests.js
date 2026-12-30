@@ -5,6 +5,7 @@ import { Screen, Card, T, Chips, Status, st } from '../../ui/kit';
 import { C } from '../../ui/theme';
 import { ask, say } from '../../ui/pick';
 import { useLoad, Loading, Empty, Soft, niceDay } from '../../ui/teacher';
+import { busData } from '../../busData';
 import { staff } from '../../staff';
 import { useStore } from '../../store';
 
@@ -43,17 +44,19 @@ export default function Requests() {
   const { data, error, busy, load, run } = useLoad(staff.inbox);
 
   // [key, label, how many wait for an answer]
+  const trips = useLoad(busData.all);
   const tabs = [
     ['leaves', 'Leave', data?.leaves.filter((x) => x.status === 'Waiting').length],
     ['submissions', 'Work', data?.submissions.filter((x) => !x.grade).length],
     ['tickets', 'Messages', data?.tickets.filter((x) => x.status === 'Sent').length],
     ['documents', 'Documents'],
+    ['bus', 'Bus', trips.data?.length],
     ...(role === 'admin' ? [['receipts', 'Fees', data?.receipts?.length]] : []),
   ];
   const labels = tabs.map(([, label, n]) => (n ? `${label} ${n}` : label));
 
   const sure = async (title, message, yes, action) => { if (await ask(title, message, yes)) run(action); };
-  const list = data?.[tab] ?? [];
+  const list = (tab === 'bus' ? trips.data : data?.[tab]) ?? [];
 
   return (
     <Screen title="Requests" back>
@@ -72,6 +75,12 @@ export default function Requests() {
             </Two>
           )}
         </Item>
+      ))}
+
+      {tab === 'bus' && <Loading data={trips.data} error={trips.error} onRetry={trips.load} />}
+      {tab === 'bus' && list.map((b) => (
+        <Item key={`${b.student_id}|${b.on_date}|${b.trip}`} title={[b.student, b.cls].filter(Boolean).join(' · ')}
+          sub={[`Not riding ${niceDay(b.on_date)}, ${b.trip}`, b.route].filter(Boolean).join(' · ')} />
       ))}
 
       {tab === 'submissions' && list.map((w) => {
