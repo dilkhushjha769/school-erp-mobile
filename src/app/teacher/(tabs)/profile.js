@@ -2,14 +2,15 @@ import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, Card, T, Button, st } from '../../ui/kit';
-import { C, F } from '../../ui/theme';
-import { live } from '../../api';
-import { SCHOOL_NAME } from '../../data';
-import Avatar from '../../ui/Avatar';
-import PhotoSheet from '../../ui/PhotoSheet';
-import { TEACHER_META } from '../../ui/teacherSchedule';
-import { useStore } from '../../store';
+import { Screen, Card, T, Button, st } from '../../../ui/kit';
+import { C, F } from '../../../ui/theme';
+import { live } from '../../../api';
+import { SCHOOL_NAME } from '../../../data';
+import Avatar from '../../../ui/Avatar';
+import PhotoSheet from '../../../ui/PhotoSheet';
+import { demoTeacher } from '../../../ui/teacherSchedule';
+import { niceDay, useClassChoice } from '../../../ui/teacher';
+import { useStore } from '../../../store';
 
 const Row = ({ icon, label, value }) => (
   <View style={st.row}>
@@ -20,26 +21,28 @@ const Row = ({ icon, label, value }) => (
 );
 
 export default function TeacherProfile() {
-  const { profile, role, savePhoto, removePhoto, logout, setDemoRole } = useStore();
+  const { profile, role, savePhoto, removePhoto, saveStaffPhone, logout, setDemoRole } = useStore();
   const [sheet, setSheet] = useState(false);
-  const [phone, setPhone] = useState(profile?.phone || TEACHER_META.phone);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(phone);
+  const [draft, setDraft] = useState('');
+  const { classes } = useClassChoice();
+  const { classes: taught } = useClassChoice({ all: true });
 
-  const displayName = live ? (profile?.name || 'Teacher') : 'Teacher';
-  const batch = live ? (profile?.cls || 'All classes') : TEACHER_META.batch;
-  const roleLabel = role === 'admin' ? 'Admin' : 'Class teacher';
+  const me = live ? profile ?? {} : { ...demoTeacher, photo: profile?.photo, phone: profile?.staffPhone ?? demoTeacher.phone };
+  const displayName = me.name || 'Teacher';
+  const phone = me.phone ?? '';
+  const roleLabel = role === 'admin' ? 'Admin' : classes.length ? `Class teacher · ${classes.join(', ')}` : 'Teacher';
+  const joined = me.joined_on ? `${niceDay(me.joined_on)} ${me.joined_on.slice(0, 4)}` : '';
 
-  const savePhone = () => {
-    setPhone(draft.trim());
-    setEditing(false);
+  const savePhone = async () => {
+    if (await saveStaffPhone(draft.trim())) setEditing(false);
   };
 
   return (
-    <Screen title="Profile" back>
+    <Screen title="Profile">
       <View style={{ alignItems: 'center', gap: 4, paddingVertical: 8 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Change profile photo" onPress={() => setSheet(true)}>
-          <Avatar profile={{ ...profile, name: displayName }} size={100} />
+          <Avatar profile={{ name: displayName, photo: me.photo }} size={100} />
           <View
             style={{
               position: 'absolute',
@@ -59,7 +62,7 @@ export default function TeacherProfile() {
           </View>
         </Pressable>
         <T s={21} w="b" style={{ marginTop: 8 }}>{displayName}</T>
-        <T s={13} c={C.mute}>{`${roleLabel} · ${batch}`}</T>
+        <T s={13} c={C.mute} style={{ textAlign: 'center' }}>{roleLabel}</T>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
           <Ionicons name="school-outline" size={16} color={C.primary} />
           <T s={13} w="m" c={C.primary}>{SCHOOL_NAME}</T>
@@ -67,9 +70,9 @@ export default function TeacherProfile() {
       </View>
 
       <Card style={{ gap: 18 }}>
-        <Row icon="id-card" label="Employee ID" value={TEACHER_META.empId} />
-        <Row icon="book" label="Subjects" value={TEACHER_META.subject} />
-        <Row icon="calendar" label="Joined" value={TEACHER_META.joined} />
+        <Row icon="id-card" label="Employee ID" value={me.emp_id} />
+        <Row icon="book" label="Teaches" value={taught.length ? `${taught.length} ${taught.length === 1 ? 'class' : 'classes'}` : ''} />
+        <Row icon="calendar" label="Joined" value={joined} />
       </Card>
 
       <Card style={{ gap: 14 }}>
@@ -111,7 +114,7 @@ export default function TeacherProfile() {
         ) : (
           <>
             <Row icon="call" label="Phone" value={phone} />
-            <Row icon="mail" label="Email" value={profile?.email || TEACHER_META.email} />
+            <Row icon="mail" label="Email" value={me.email} />
           </>
         )}
       </Card>
@@ -129,11 +132,11 @@ export default function TeacherProfile() {
 
       {live
         ? <Button icon="log-out-outline" title="Sign out" onPress={logout} />
-        : <Button icon="swap-horizontal" title="Back to student (demo)" onPress={() => setDemoRole('student')} />}
+        : <Button icon="swap-horizontal" title="Student view (demo)" onPress={() => setDemoRole('student')} />}
 
       <PhotoSheet
         open={sheet}
-        photo={profile?.photo}
+        photo={me.photo}
         onClose={() => setSheet(false)}
         onPhoto={savePhoto}
         onRemove={removePhoto}

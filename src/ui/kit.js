@@ -1,5 +1,6 @@
+import { createContext, useContext } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, KeyboardAvoidingView } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { C, F, SUBJECTS } from './theme';
@@ -11,11 +12,17 @@ export const T = ({ style, s = 15, w = 'r', c = C.ink, ...p }) => (
   <Text style={[{ fontFamily: F[w], fontSize: s, color: c }, style]} {...p} />
 );
 
+// True inside a tab navigator, where the tab bar already clears the phone's navigation buttons.
+export const InTabs = createContext(false);
+
 export function Screen({ title, back, right, footer, children }) {
+  const inTabs = useContext(InTabs);
+  const inset = useSafeAreaInsets().bottom;
+  const bottom = inTabs ? 0 : inset;
   return (
     <SafeAreaView style={st.screen} edges={['top']}>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-      <ScrollView nestedScrollEnabled contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
+      <ScrollView nestedScrollEnabled contentContainerStyle={[st.body, !footer && { paddingBottom: 32 + bottom }]} keyboardShouldPersistTaps="handled">
         {title && (
           <View style={st.header}>
             {back && (
@@ -31,6 +38,7 @@ export function Screen({ title, back, right, footer, children }) {
         <Appear style={{ gap: 12 }}>{children}</Appear>
       </ScrollView>
       {footer}
+      {footer && bottom > 0 ? <View style={{ height: bottom, backgroundColor: C.card }} /> : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -62,9 +70,9 @@ export const Chips = ({ items, value, onChange }) => (
   </View>
 );
 
-export const Button = ({ title, icon, onPress, disabled }) => (
+export const Button = ({ title, icon, onPress, disabled, style }) => (
   <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [st.button, disabled && { backgroundColor: C.line }, pressed && { opacity: 0.8, transform: [{ scale: 0.97 }] }]}>
+    style={({ pressed }) => [st.button, style, disabled && { backgroundColor: C.line }, pressed && { opacity: 0.8, transform: [{ scale: 0.97 }] }]}>
     {icon && <Ionicons name={icon} size={20} color={disabled ? C.mute : '#fff'} />}
     <T w="m" c={disabled ? C.mute : '#fff'}>{title}</T>
   </Pressable>

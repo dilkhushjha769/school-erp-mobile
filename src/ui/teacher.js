@@ -5,7 +5,6 @@ import { useFocusEffect } from 'expo-router';
 import { Card, T, Button, Chips, st } from './kit';
 import { C, F } from './theme';
 import { say } from './pick';
-import { live } from '../api';
 import { staff, today } from '../staff';
 import { dayIso, MONTHS } from './dates';
 import { useStore } from '../store';
@@ -38,22 +37,25 @@ export const Loading = ({ data, error, onRetry }) => {
 
 export const Empty = ({ text }) => <Card><T c={C.mute}>{text}</T></Card>;
 
-// A teacher works with the class on their profile. An admin picks one.
-export function useClassChoice() {
-  const { role, profile } = useStore();
-  const admin = role === 'admin';
-  const [classes, setClasses] = useState([]);
+// The classes a screen can work with: the ones I am in charge of, or with `all` also the ones I only teach.
+// An admin gets every class.
+export function useClassChoice({ all = false } = {}) {
+  const [list, setList] = useState(null);
   const [chosen, setChosen] = useState(null);
+  const { role } = useStore();
   useFocusEffect(useCallback(() => {
-    staff.classes(dayIso(today())).then((l) => setClasses(l.map((c) => c.cls))).catch((e) => say('Classes not loaded', e.message));
+    staff.classes(dayIso(today())).then(setList).catch((e) => { setList((old) => old ?? []); say('Classes not loaded', e.message); });
   }, []));
-  // The demo teacher has no profile of their own, so the sample class is used.
-  const cls = admin ? chosen ?? classes[0] : live ? profile?.cls ?? '' : 'Class 8 B';
-  return { admin, cls, classes, setChosen };
+  const mine = (list ?? []).filter((c) => all || c.incharge !== false);
+  const classes = mine.map((c) => c.cls);
+  const current = mine.find((c) => c.cls === chosen) ?? mine[0] ?? null;
+  // null while loading, '' when there is none
+  const cls = current?.cls ?? (list ? '' : null);
+  return { admin: role === 'admin', cls, classes, current, setChosen };
 }
 
-export const ClassPicker = ({ admin, cls, classes, setChosen }) =>
-  admin ? <Chips items={classes} value={cls} onChange={setChosen} /> : null;
+export const ClassPicker = ({ cls, classes, setChosen }) =>
+  classes.length > 1 ? <Chips items={classes} value={cls} onChange={setChosen} /> : null;
 
 export const Days = ({ from, to, value, onChange }) => (
   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>

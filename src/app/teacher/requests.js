@@ -61,7 +61,7 @@ export default function Requests() {
       <Loading data={data} error={error} onRetry={load} />
 
       {tab === 'leaves' && list.map((l) => (
-        <Item key={l.id} title={l.student} status={l.status}
+        <Item key={l.id} title={[l.student, l.cls].filter(Boolean).join(' · ')} status={l.status}
           sub={`${l.reason} · ${l.from_date === l.to_date ? niceDay(l.from_date) : `${niceDay(l.from_date)} to ${niceDay(l.to_date)}`}`}>
           {l.file_name && <Soft title={`Open ${l.file_name}`} onPress={() => open('leave', l.id)} />}
           {l.status === 'Waiting' && (

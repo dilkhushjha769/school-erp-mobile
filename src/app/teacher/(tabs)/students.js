@@ -2,12 +2,12 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, Card, T, Chips, Button, Section, st } from '../../ui/kit';
-import { C, F } from '../../ui/theme';
-import Avatar from '../../ui/Avatar';
-import { Loading, Empty, ClassPicker, useClassChoice, useLoad } from '../../ui/teacher';
-import { staff, today } from '../../staff';
-import { dayIso } from '../../ui/dates';
+import { Screen, Card, T, Chips, Section, st } from '../../../ui/kit';
+import { C, F } from '../../../ui/theme';
+import Avatar from '../../../ui/Avatar';
+import { Loading, Empty, ClassPicker, useClassChoice, useLoad } from '../../../ui/teacher';
+import { staff, today } from '../../../staff';
+import { dayIso } from '../../../ui/dates';
 
 const FILTERS = ['All', 'Present', 'Absent', 'Leave'];
 
@@ -22,7 +22,6 @@ export default function BatchStudents() {
   const { cls } = choice;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All');
-  const [selected, setSelected] = useState(null);
 
   const job = useCallback(async () => (cls ? staff.roster(cls, dayIso(today())) : null), [cls]);
   const { data, error, load } = useLoad(job);
@@ -48,14 +47,14 @@ export default function BatchStudents() {
 
   if (cls === '') {
     return (
-      <Screen title="Students" back>
+      <Screen title="Students">
         <Empty text="No class assigned yet. Ask the school office." />
       </Screen>
     );
   }
 
   return (
-    <Screen title={cls ? `${cls} students` : 'Students'} back>
+    <Screen title="Students">
       <ClassPicker {...choice} />
 
       <View style={s.statsRow}>
@@ -97,7 +96,7 @@ export default function BatchStudents() {
       <Chips items={FILTERS} value={filter} onChange={setFilter} />
 
       <Section
-        title={`Batch list (${filtered.length})`}
+        title={cls ? `${cls} (${filtered.length})` : 'Batch'}
         action="Mark today"
         onAction={() => router.push({ pathname: '/teacher/attendance', params: { cls } })}
       />
@@ -106,46 +105,19 @@ export default function BatchStudents() {
 
       {filtered.map((student) => {
         const stInfo = STATUS_STYLE[student.status];
-        const open = selected === student.id;
         return (
-          <Card key={student.id} style={{ gap: 10 }} onPress={() => setSelected(open ? null : student.id)}>
-            <View style={st.row}>
-              <Avatar profile={student} size={42} />
-              <View style={{ flex: 1 }}>
-                <T w="m" s={15} numberOfLines={1}>{student.name}</T>
-                <T s={12} c={C.mute}>{`Roll ${student.roll}`}</T>
-              </View>
-              {student.on_leave ? (
-                <View style={[s.pill, { backgroundColor: '#FFF0D6' }]}>
-                  <T s={11} w="b" c={C.warn}>Leave</T>
-                </View>
-              ) : stInfo ? (
-                <View style={[s.pill, { backgroundColor: stInfo.bg }]}>
-                  <T s={11} w="b" c={stInfo.fg}>{stInfo.label}</T>
-                </View>
-              ) : (
-                <View style={[s.pill, { backgroundColor: C.bg }]}>
-                  <T s={11} w="m" c={C.mute}>—</T>
-                </View>
-              )}
+          <Card key={student.id} style={st.row} onPress={() => router.push({ pathname: '/teacher/student', params: { id: student.id } })}>
+            <Avatar profile={student} size={42} />
+            <View style={{ flex: 1 }}>
+              <T w="m" s={15} numberOfLines={1}>{student.name}</T>
+              <T s={12} c={C.mute}>{`Roll ${student.roll}`}</T>
             </View>
-            {open && (
-              <View style={s.quickRow}>
-                <Button
-                  icon="checkmark-circle-outline"
-                  title="Update attendance"
-                  onPress={() => router.push({ pathname: '/teacher/attendance', params: { cls } })}
-                  style={{ flex: 1 }}
-                />
-                <Pressable
-                  style={s.iconBtn}
-                  accessibilityLabel="View student leaves"
-                  onPress={() => router.push({ pathname: '/teacher/requests', params: { tab: 'leaves' } })}
-                >
-                  <Ionicons name="calendar-outline" size={20} color={C.primary} />
-                </Pressable>
+            {(student.on_leave || stInfo) && (
+              <View style={[s.pill, { backgroundColor: student.on_leave ? '#FFF0D6' : stInfo.bg }]}>
+                <T s={11} w="b" c={student.on_leave ? C.warn : stInfo.fg}>{student.on_leave ? 'Leave' : stInfo.label}</T>
               </View>
             )}
+            <Ionicons name="chevron-forward" size={18} color={C.mute} />
           </Card>
         );
       })}
@@ -179,21 +151,5 @@ const s = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 4,
-  },
-  quickRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderColor: C.line,
-  },
-  iconBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: C.soft,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

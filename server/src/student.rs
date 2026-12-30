@@ -54,7 +54,7 @@ pub async fn state(State(app): State<App>, user: User) -> Result<Json<Value>> {
     Ok(Json(body))
 }
 
-async fn photo(app: &App, student: Uuid) -> sqlx::Result<Option<(String, String)>> {
+pub async fn photo(app: &App, student: Uuid) -> sqlx::Result<Option<(String, String)>> {
     let path: Option<String> = sqlx::query_scalar("select photo_path from profiles where id = $1")
         .bind(student).fetch_one(&app.db).await?;
     let Some(path) = path else { return Ok(None) };
@@ -198,7 +198,6 @@ pub async fn read_all(State(app): State<App>, user: User) -> Result<StatusCode> 
 }
 
 pub async fn set_photo(State(app): State<App>, user: User, form: Multipart) -> Result<StatusCode> {
-    user.student()?;
     let mut form = read_form(form).await?;
     if !form.is_photo() { return Err(ApiError::bad("Choose a photo")); }
     let file = app.put(user.id, "avatar", &mut form).await?.ok_or(ApiError::bad("Choose a photo"))?;
@@ -210,7 +209,6 @@ pub async fn set_photo(State(app): State<App>, user: User, form: Multipart) -> R
 }
 
 pub async fn remove_photo(State(app): State<App>, user: User) -> Result<StatusCode> {
-    user.student()?;
     let old: Option<String> = sqlx::query_scalar("select photo_path from profiles where id = $1")
         .bind(user.id).fetch_one(&app.db).await?;
     sqlx::query("update profiles set photo_path = null where id = $1").bind(user.id).execute(&app.db).await?;
@@ -241,12 +239,16 @@ pub async fn remove_push_token(State(app): State<App>, user: User, Json(body): J
 #[derive(serde::Deserialize)]
 pub struct Contact { phone: String, blood: String }
 
+pub fn valid_phone(phone: &str) -> bool {
+    let digits = phone.chars().filter(char::is_ascii_digit).count();
+    (7..=15).contains(&digits) && phone.len() <= 20 && phone.chars().all(|c| c.is_ascii_digit() || " +-".contains(c))
+}
+
 /// The only details a student may change. Name, roll and admission number belong to the school.
 pub async fn update_profile(State(app): State<App>, user: User, Json(c): Json<Contact>) -> Result<StatusCode> {
     user.student()?;
     let (phone, blood) = (c.phone.trim(), c.blood.trim());
-    let digits = phone.chars().filter(char::is_ascii_digit).count();
-    if !(7..=15).contains(&digits) || phone.len() > 20 || !phone.chars().all(|c| c.is_ascii_digit() || " +-".contains(c)) {
+    if !valid_phone(phone) {
         return Err(ApiError::bad("Enter a valid phone number"));
     }
     if !["", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].contains(&blood) {

@@ -2,23 +2,25 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, Card, T, Button, Section, Badge, st } from '../../ui/kit';
-import { C, SUBJECTS } from '../../ui/theme';
-import Ring from '../../ui/Ring';
-import Avatar from '../../ui/Avatar';
-import { live } from '../../api';
-import { staff, today } from '../../staff';
-import { dayIso, MONTHS } from '../../ui/dates';
-import { NOW } from '../../data';
-import { getCurrentAndNext, toMins } from '../../ui/teacherSchedule';
-import { useStore } from '../../store';
+import { Screen, Card, T, Button, Section, Badge, st } from '../../../ui/kit';
+import { C, SUBJECTS } from '../../../ui/theme';
+import Ring from '../../../ui/Ring';
+import Avatar from '../../../ui/Avatar';
+import { live } from '../../../api';
+import { staff, today } from '../../../staff';
+import { dayIso, MONTHS } from '../../../ui/dates';
+import { dayPlan, toMins } from '../../../ui/teacherSchedule';
+import Icon from '../../../ui/Icon';
+import { useStore } from '../../../store';
 
 export default function TeacherHome() {
-  const { profile, role, logout, setDemoRole } = useStore();
+  const { profile, role } = useStore();
   const [classes, setClasses] = useState(null);
   const [error, setError] = useState(null);
   const [waiting, setWaiting] = useState(0);
   const [leaveCount, setLeaveCount] = useState(0);
+  const [ungraded, setUngraded] = useState(0);
+  const [rows, setRows] = useState([]);
   const date = today();
 
   const load = useCallback(() => {
@@ -26,12 +28,14 @@ export default function TeacherHome() {
     staff.classes(dayIso(today())).then(setClasses).catch((e) => setError(e.message));
   }, []);
   useFocusEffect(load);
+  useFocusEffect(useCallback(() => { staff.timetable().then(setRows).catch(() => {}); }, []));
 
   useFocusEffect(useCallback(() => {
     staff.inbox()
       .then((i) => {
         const leaves = i.leaves.filter((x) => x.status === 'Waiting').length;
         setLeaveCount(leaves);
+        setUngraded(i.submissions.filter((x) => !x.grade).length);
         setWaiting(
           leaves
           + i.submissions.filter((x) => !x.grade).length
@@ -48,24 +52,23 @@ export default function TeacherHome() {
   const mine = (classes ?? []).filter((c) => c.incharge !== false);
   const others = (classes ?? []).filter((c) => c.incharge === false);
   const primaryBatch = mine[0]?.cls;
-  const total = (key) => mine.reduce((n, c) => n + c[key], 0);
-  const marked = total('marked');
-  const studentsTotal = total('students');
-  const { list: dayPeriods, current, next, upcoming } = getCurrentAndNext();
-  const hero = current ?? next;
+  const { list: dayPeriods, current, upcoming, minutes } = dayPlan(rows);
+  const hero = current ?? upcoming[0];
+  const after = current ? upcoming[0] : upcoming[1];
+  const title = (p) => (p.subject === 'brk' ? 'Break' : `${SUBJECTS[p.subject].name} · ${p.cls}`);
 
   const displayName = live ? (profile?.name?.split(' ')[0] || 'Teacher') : 'Teacher';
 
-  // 4-column modern icon grid matching Student Panel Home
+  // Same icon grid as the student home.
   const gridLinks = [
-    ['Attendance', 'checkmark-done-outline', primaryBatch ? `/teacher/attendance?cls=${encodeURIComponent(primaryBatch)}` : '/teacher/students', 0, C.primary],
-    ['Timetable', 'time-outline', '/teacher/timetable', 0, '#0E7C99'],
-    ['Calendar', 'calendar-outline', '/teacher/calendar', 0, '#7A45C4'],
-    ['Students', 'people-outline', '/teacher/students', 0, C.good],
-    ['Leaves', 'document-text-outline', '/teacher/requests?tab=leaves', leaveCount, C.warn],
-    ['Work &\ngrades', 'book-outline', '/teacher/work', 0, '#C23A78'],
-    ['Announce', 'megaphone-outline', '/teacher/notice', 0, C.primary],
-    ['Salary', 'wallet-outline', '/teacher/salary', 0, C.good],
+    ['Attendance', 'attendance', primaryBatch ? { pathname: '/teacher/attendance', params: { cls: primaryBatch } } : '/teacher/students', 0],
+    ['Leaves', 'leave', '/teacher/requests?tab=leaves', leaveCount],
+    ['Grade\nwork', 'marks', '/teacher/requests?tab=submissions', ungraded],
+    ['Homework', 'work', '/teacher/work', 0],
+    ['Announce', 'announce', '/teacher/notice', 0],
+    ['Students', 'students', '/teacher/students', 0],
+    ['Calendar', 'calendar', '/teacher/calendar', 0],
+    ['Salary', 'salary', '/teacher/salary', 0],
   ];
 
   const subjects = (c) => (c.subjects ?? []).map((id) => SUBJECTS[id]?.name).filter(Boolean).join(', ');
@@ -106,13 +109,13 @@ export default function TeacherHome() {
             <Badge subject={hero.subject} size={50} />
             <View style={{ flex: 1 }}>
               <T s={20} w="b" c="#fff">
-                {hero.subject === 'brk' ? 'Break' : `${SUBJECTS[hero.subject].name} · ${hero.cls}`}
+                {title(hero)}
               </T>
               <T s={13} c="#C5CAE8">{`${hero.room} · ${hero.start} – ${hero.end}`}</T>
             </View>
             <View style={s.pill}>
               <T s={11} w="b" c={C.ink}>
-                {current ? `${toMins(current.end) - NOW.minutes}m left` : 'Up next'}
+                {current ? `${toMins(current.end) - minutes}m left` : 'Up next'}
               </T>
             </View>
           </View>
@@ -124,48 +127,21 @@ export default function TeacherHome() {
                   flex: Math.max(10, toMins(p.end) - toMins(p.start)),
                   height: p === current ? 10 : 6,
                   borderRadius: 5,
-                  backgroundColor: p === current ? C.bus : toMins(p.end) <= NOW.minutes ? '#8C95D6' : '#343E73',
+                  backgroundColor: p === current ? C.bus : toMins(p.end) <= minutes ? '#8C95D6' : '#343E73',
                 }}
               />
             ))}
           </View>
-          {current && next && (
-            <T s={12} c="#C5CAE8">{`Next: ${SUBJECTS[next.subject].name} · ${next.cls} at ${next.start}`}</T>
-          )}
+          {after && <T s={12} c="#C5CAE8">{`Next: ${title(after)} at ${after.start}`}</T>}
         </Card>
       )}
 
-      {/* Compact 2-column quick metrics like Student Panel */}
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <Card
-          style={{ flex: 1, paddingVertical: 14 }}
-          onPress={() => primaryBatch && router.push({ pathname: '/teacher/attendance', params: { cls: primaryBatch } })}
-        >
-          <T s={26} w="b" c={C.good}>
-            {studentsTotal ? `${marked}/${studentsTotal}` : '-'}
-          </T>
-          <T s={12} c={C.mute}>Marked today</T>
-        </Card>
-        <Card
-          style={{ flex: 1, paddingVertical: 14 }}
-          onPress={() => router.push('/teacher/requests')}
-        >
-          <T s={26} w="b" c={waiting ? C.warn : C.primary}>{waiting}</T>
-          <T s={12} c={C.mute}>Pending tasks</T>
-        </Card>
-      </View>
-
-      {/* Clean 4-column modern icon grid */}
       <View style={s.grid}>
-        {gridLinks.map(([label, icon, href, badge, color]) => (
-          <Pressable
-            key={label}
-            accessibilityRole="button"
-            onPress={() => router.push(href)}
-            style={({ pressed }) => [s.tile, pressed && { opacity: 0.55 }]}
-          >
+        {gridLinks.map(([label, icon, href, badge]) => (
+          <Pressable key={label} accessibilityRole="button" onPress={() => router.push(href)}
+            style={({ pressed }) => [s.tile, pressed && { opacity: 0.55 }]}>
             <View style={s.iconWrap}>
-              <Ionicons name={icon} size={24} color={color} />
+              <Icon name={icon} size={28} />
               {badge > 0 && (
                 <View style={s.tileBadge}>
                   <T s={10} w="b" c="#fff">{badge > 9 ? '9+' : badge}</T>
@@ -253,9 +229,6 @@ export default function TeacherHome() {
         <Card><T c={C.mute}>No classes assigned yet.</T></Card>
       )}
 
-      {live
-        ? <Button icon="log-out-outline" title="Sign out" onPress={logout} />
-        : <Button icon="swap-horizontal" title="Switch to student (demo)" onPress={() => setDemoRole('student')} />}
     </Screen>
   );
 }

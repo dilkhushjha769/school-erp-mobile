@@ -1,6 +1,7 @@
 // Teacher panel data. Live: the school server. Demo: sample classes kept in memory.
 import { api, live } from './api';
 import * as data from './data';
+import { demoSalary, demoTimetable } from './ui/teacherSchedule';
 
 export const today = () => (live ? new Date() : new Date(data.NOW.year, 11, data.NOW.date));
 
@@ -33,7 +34,19 @@ const workOf = (cls) => (work[cls] ??= { homework: [], quizzes: [] });
 const marksOf = {}; // quiz id -> { roll: score }
 const classOfQuiz = (id) => Object.keys(work).find((cls) => work[cls].quizzes.some((q) => q.id === id));
 
+const sent = []; // announcements made in the demo
 const demo = {
+  timetable: async () => demoTimetable,
+  salary: async () => demoSalary,
+  announcements: async () => [...sent],
+  student: async (id) => {
+    const s = Object.entries(rosters).flatMap(([cls, list]) => list.map((x) => ({ ...x, cls }))).find((x) => x.id === id);
+    if (!s) throw new Error('Not found');
+    return {
+      name: s.name, roll: s.roll, cls: s.cls, adm: `ADM-${2040 + Number(s.roll)}`, parent: 'Parent (sample)', phone: '+91 98765 00000', blood: 'B+',
+      days: 40, present: 37, leaves: requests.leaves.filter((l) => l.student === s.name),
+    };
+  },
   inbox: async () => requests,
   file: async () => null,
   decideLeave: async (id, status) => change('leaves', (x) => x.id === id, { status }),
@@ -48,7 +61,9 @@ const demo = {
   addQuiz: async ({ cls, ...q }) => { workOf(cls).quizzes.unshift({ ...q, id: `q${Date.now()}` }); },
   scores: async (id) => (rosters[classOfQuiz(id)] ?? []).map((s) => ({ name: s.name, roll: s.roll, score: marksOf[id]?.[s.roll] ?? null })),
   setScore: async (id, roll, score) => { (marksOf[id] ??= {})[roll] = score; },
-  announce: async () => {},
+  announce: async (title, cls) => {
+    (cls ? [cls] : Object.keys(rosters)).forEach((c) => sent.unshift({ title, cls: c, created_at: new Date(today()).toISOString(), students: rosters[c].length, seen: 0 }));
+  },
   classes: async (date) => Object.entries(rosters).map(([cls, list]) => {
     const marks = Object.values(sheets[`${cls}|${date}`] ?? {});
     return { cls, ...teaching[cls], auto: times[cls], students: list.length, marked: marks.length, present: marks.filter((v) => v !== 'A').length };
@@ -74,6 +89,10 @@ const demo = {
 };
 
 const real = {
+  timetable: () => api.timetable(),
+  salary: () => api.salary(),
+  announcements: () => api.announcements(),
+  student: (id) => api.staffStudent(id),
   inbox: () => api.inbox(),
   file: async (kind, id, key) => (await api.staffFile(kind, id, key)).url,
   decideLeave: (id, status) => api.decideLeave(id, status),

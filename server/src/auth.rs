@@ -13,9 +13,9 @@ use crate::{error::{ApiError, Result}, App};
 pub struct Keys { set: Option<JwkSet>, fetched: Option<Instant> }
 
 #[derive(Deserialize)]
-struct Claims { sub: Uuid }
+struct Claims { sub: Uuid, #[serde(default)] email: String }
 
-pub struct User { pub id: Uuid, pub role: String, pub cls: String }
+pub struct User { pub id: Uuid, pub role: String, pub cls: String, pub email: String }
 
 fn denied() -> ApiError { ApiError(StatusCode::UNAUTHORIZED, "Please sign in again") }
 
@@ -50,13 +50,13 @@ impl FromRequestParts<App> for User {
         rules.set_audience(&["authenticated"]);
         rules.set_issuer(&[format!("{}/auth/v1", app.supabase_url)]);
         rules.set_required_spec_claims(&["exp", "sub", "aud", "iss"]);
-        let id = decode::<Claims>(token, &key, &rules).map_err(|_| denied())?.claims.sub;
+        let Claims { sub: id, email } = decode::<Claims>(token, &key, &rules).map_err(|_| denied())?.claims;
 
         // Role comes from our table, never from anything the user can edit.
         let (role, cls): (String, String) = sqlx::query_as("select role::text, cls from profiles where id = $1")
             .bind(id).fetch_optional(&app.db).await?
             .ok_or(ApiError(StatusCode::FORBIDDEN, "Your school profile is not set up yet"))?;
-        Ok(User { id, role, cls })
+        Ok(User { id, role, cls, email })
     }
 }
 

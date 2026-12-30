@@ -1,77 +1,62 @@
+import { useState } from 'react';
 import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, T, Section, st } from '../../ui/kit';
 import { C } from '../../ui/theme';
-import { TEACHER_SALARY } from '../../ui/teacherSchedule';
+import { Loading, Empty, useLoad, niceDay } from '../../ui/teacher';
+import { MONTHS } from '../../ui/dates';
+import { staff } from '../../staff';
 
 const money = (n) => `₹${n.toLocaleString('en-IN')}`;
+const sum = (rows) => rows.reduce((a, [, v]) => a + Number(v), 0);
+const net = (s) => sum(s.earnings) - sum(s.deductions);
+const monthName = (iso) => `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 
-const PayRow = ({ label, value, color = C.ink }) => (
-  <View style={st.row}>
-    <T s={14} c={C.mute} style={{ flex: 1 }}>{label}</T>
-    <T s={14} w="m" c={color}>{money(value)}</T>
-  </View>
+const Pay = ({ title, rows, color }) => (
+  <>
+    <Section title={title} />
+    <Card style={{ gap: 14 }}>
+      {rows.map(([label, amount]) => (
+        <View key={label} style={st.row}>
+          <T s={14} c={C.mute} style={{ flex: 1 }}>{label}</T>
+          <T s={14} w="m" c={color}>{money(Number(amount))}</T>
+        </View>
+      ))}
+    </Card>
+  </>
 );
 
 export default function TeacherSalary() {
-  const gross = TEACHER_SALARY.earnings.reduce((a, [, v]) => a + v, 0);
-  const deducted = TEACHER_SALARY.deductions.reduce((a, [, v]) => a + v, 0);
+  const { data, error, load } = useLoad(staff.salary);
+  const [month, setMonth] = useState(null);
+  const slip = data?.find((s) => s.month === month) ?? data?.[0];
 
   return (
     <Screen title="Salary" back>
-      <Card style={{ backgroundColor: C.ink, gap: 14 }}>
-        <View style={st.row}>
-          <View style={{ flex: 1 }}>
-            <T s={12} c="#C5CAE8">{TEACHER_SALARY.month}</T>
-            <T s={30} w="b" c="#fff">{money(TEACHER_SALARY.net)}</T>
-          </View>
-          <View style={{ backgroundColor: '#DFF4EC', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5 }}>
-            <T s={12} w="b" c={C.good}>{TEACHER_SALARY.status}</T>
-          </View>
-        </View>
-        <View style={{ flexDirection: 'row', gap: 16 }}>
-          <View style={{ flex: 1 }}>
-            <T s={11} c="#C5CAE8">Gross</T>
-            <T s={15} w="b" c="#fff">{money(gross)}</T>
-          </View>
-          <View style={{ flex: 1 }}>
-            <T s={11} c="#C5CAE8">Deductions</T>
-            <T s={15} w="b" c={C.bus}>{`-${money(deducted)}`}</T>
-          </View>
-          <View style={{ flex: 1 }}>
-            <T s={11} c="#C5CAE8">Paid on</T>
-            <T s={15} w="b" c="#fff">{TEACHER_SALARY.paidOn.slice(0, 6)}</T>
-          </View>
-        </View>
-      </Card>
-
-      <Section title="Earnings" />
-      <Card style={{ gap: 14 }}>
-        {TEACHER_SALARY.earnings.map(([label, amount]) => (
-          <PayRow key={label} label={label} value={amount} color={C.good} />
-        ))}
-      </Card>
-
-      <Section title="Deductions" />
-      <Card style={{ gap: 14 }}>
-        {TEACHER_SALARY.deductions.map(([label, amount]) => (
-          <PayRow key={label} label={label} value={amount} color={C.bad} />
-        ))}
-      </Card>
-
-      <Section title="History" />
-      {TEACHER_SALARY.history.map((h) => (
-        <Card key={h.month} style={st.row}>
-          <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: '#DFF4EC', alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="checkmark-circle" size={22} color={C.good} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <T w="m" s={15}>{h.month}</T>
-            <T s={12} c={C.mute}>{`Credited ${h.date}`}</T>
-          </View>
-          <T w="b" s={15} c={C.ink}>{money(h.net)}</T>
-        </Card>
-      ))}
+      <Loading data={data} error={error} onRetry={load} />
+      {data && !slip && <Empty text="No salary slips yet." />}
+      {slip && (
+        <>
+          <Card style={{ backgroundColor: C.ink, gap: 6 }}>
+            <T s={12} c="#C5CAE8">{monthName(slip.month)}</T>
+            <T s={32} w="b" c="#fff">{money(net(slip))}</T>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name={slip.paid_on ? 'checkmark-circle' : 'time'} size={16} color={C.bus} />
+              <T s={12} c="#C5CAE8">{slip.paid_on ? `Paid ${niceDay(slip.paid_on)}` : 'Not paid yet'}</T>
+            </View>
+          </Card>
+          <Pay title="Earnings" rows={slip.earnings} color={C.good} />
+          <Pay title="Deductions" rows={slip.deductions} color={C.bad} />
+          <Section title="Months" />
+          {data.map((s) => (
+            <Card key={s.month} style={[st.row, { borderWidth: 2, borderColor: s === slip ? C.primary : C.card }]} onPress={() => setMonth(s.month)}>
+              <Ionicons name={s.paid_on ? 'checkmark-circle' : 'time'} size={22} color={s.paid_on ? C.good : C.warn} />
+              <T w="m" style={{ flex: 1 }}>{monthName(s.month)}</T>
+              <T w="b">{money(net(s))}</T>
+            </Card>
+          ))}
+        </>
+      )}
     </Screen>
   );
 }

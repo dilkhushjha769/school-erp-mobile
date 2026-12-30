@@ -20,8 +20,17 @@ const EDIT_DAYS: i64 = 7;
 
 /// Who is signed in, so the app can open the right panel.
 pub async fn me(State(app): State<App>, user: User) -> Result<Json<Value>> {
-    let body: Value = sqlx::query_scalar("select row_to_json(p) from (select name, role, cls from profiles where id = $1) p")
+    // Read through jsonb, so this still works before migration 0007 adds the staff columns.
+    let mut body: Value = sqlx::query_scalar("select jsonb_build_object('name', p.name, 'role', p.role, 'cls', p.cls, 'phone', p.phone,
+            'emp_id', to_jsonb(p)->>'emp_id', 'joined_on', to_jsonb(p)->>'joined_on') from profiles p where id = $1")
         .bind(user.id).fetch_one(&app.db).await?;
+    body["email"] = json!(user.email);
+    if user.role != "student" {
+        if let Some((key, url)) = crate::student::photo(&app, user.id).await? {
+            body["photo"] = json!(url);
+            body["photo_key"] = json!(key);
+        }
+    }
     Ok(Json(body))
 }
 

@@ -24,7 +24,7 @@ Scan the QR code with Expo Go (it must support this project's Expo SDK 58), or p
 The app signs in with Supabase Auth and sends everything else to the Rust API in `server/`.
 
 1. Create a Supabase project (pick the region nearest your school).
-2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql`, `0003_classes.sql`, `0004_attendance.sql` and `0005_teaching.sql`, in the SQL editor.
+2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql`, `0003_classes.sql`, `0004_attendance.sql`, `0005_teaching.sql`, `0006_cameras.sql` and `0007_teacher_panel.sql`, in the SQL editor.
 3. Add a user under Authentication, then give it a school profile:
 
        insert into profiles (id, role, name, cls, roll, adm)
@@ -42,7 +42,10 @@ Attendance is possible only for those. To also list other classes the teacher te
 
     insert into class_teaching (teacher_id, cls, subject) values ('TEACHER-UUID', 'Class 7 A', 'math');
 
-The other teacher endpoints (inbox, notices, homework, quizzes) still use the class on the teacher's profile.
+Leaves, messages, documents, announcements and student details follow `class_incharge` too.
+Homework, quizzes and scores are also open for the subjects in `class_teaching`.
+
+Each teacher's timetable and salary slips are in `teacher_timetable` and `salary_slips`; see `supabase/seed_teacher.sql`.
 
 **After any change in `server/`, deploy the server again.** An old server answers new app features with 404.
 
@@ -59,6 +62,10 @@ Without a server, "Open teacher panel (demo)" on the Profile tab shows the scree
 | Method | Path | Who |
 |---|---|---|
 | GET | `/staff/inbox` | teacher, admin |
+| GET | `/staff/students/{id}` | in-charge teacher, admin |
+| GET | `/staff/timetable`, `/staff/salary` | own records only |
+| GET | `/staff/notices` | teacher, admin |
+| PATCH | `/staff/me` `{"phone":"..."}` | teacher, admin |
 | GET | `/staff/files/{document,work}/{studentId}/{kind or assignment}` | teacher, admin |
 | GET | `/staff/files/{leave,ticket,receipt}/{recordId}/file` | teacher, admin (receipt: admin) |
 | PATCH | `/staff/leaves/{id}` `{"status":"Approved"}` | teacher, admin |

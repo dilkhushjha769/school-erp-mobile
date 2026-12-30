@@ -68,10 +68,17 @@ export function Store({ children }) {
     const v = version.current;
     try {
       // Servers from before the teacher panel have no /me; they only serve students.
-      who.current ??= await api.me().catch((e) => { if (e.status === 404) return { role: 'student' }; throw e; });
+      // Staff details are read each time, so a new photo or phone number shows at once.
+      if (who.current?.role !== 'student') who.current = await api.me().catch((e) => { if (e.status === 404) return { role: 'student' }; throw e; });
       if (v !== version.current) return;
       if (who.current.role !== 'student') {
-        setSchool((old) => (old.role === who.current.role ? old : { ...empty(), role: who.current.role, profile: who.current }));
+        const me = who.current;
+        setSchool((old) => {
+          if (old.role !== me.role) return { ...empty(), role: me.role, profile: me };
+          // The photo link is re-signed every time; keep the old one while the photo is the same.
+          const next = me.photo_key && me.photo_key === old.profile?.photo_key ? { ...me, photo: old.profile.photo } : me;
+          return JSON.stringify(next) === JSON.stringify(old.profile) ? old : { ...old, profile: next };
+        });
         return setError(null);
       }
       const raw = await api.state();
@@ -141,6 +148,7 @@ export function Store({ children }) {
   };
 
   const actions = {
+    saveStaffPhone: (phone) => act(() => set('profile', (p) => ({ ...p, staffPhone: phone })), () => api.saveStaffContact(phone), 'Phone saved', 'Saved on this phone (demo)', 'Updated in school records'),
     // Phone and blood group only; the server enforces the same.
     saveContact: (contact) => act(() => set('profile', (p) => ({ ...p, ...contact })), () => api.saveContact(contact), 'Details saved', 'Saved on this phone (demo)', 'Updated in school records'),
     savePhoto: (file) => act(() => set('profile', (p) => ({ ...p, photo: file.uri })), () => api.savePhoto(file), 'Photo updated'),

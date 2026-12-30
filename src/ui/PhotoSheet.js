@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Modal, View, Pressable, Image } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { T, st } from './kit';
 import { C } from './theme';
@@ -8,6 +9,7 @@ import { takeProfilePhoto, chooseProfilePhoto } from './pick';
 // View, take, choose or remove the profile photo. Taking and choosing open the phone's crop editor.
 export default function PhotoSheet({ open, photo, onClose, onPhoto, onRemove }) {
   const [viewing, setViewing] = useState(false);
+  const { bottom } = useSafeAreaInsets();
   const close = () => { setViewing(false); onClose(); };
   const run = (pick) => async () => {
     const file = await pick();
@@ -30,7 +32,7 @@ export default function PhotoSheet({ open, photo, onClose, onPhoto, onRemove }) 
         </Pressable>
       ) : (
         <Pressable accessibilityLabel="Close" onPress={close} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(21,29,69,0.4)' }}>
-          <View style={{ backgroundColor: C.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, paddingBottom: 32 }}>
+          <View style={{ backgroundColor: C.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, paddingBottom: 32 + bottom }}>
             {rows.map(([icon, label, press]) => (
               <Pressable key={label} accessibilityRole="button" onPress={press} style={({ pressed }) => [st.row, { minHeight: 52, opacity: pressed ? 0.5 : 1 }]}>
                 <Ionicons name={icon} size={22} color={label === 'Remove photo' ? C.bad : C.primary} />

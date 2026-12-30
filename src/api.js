@@ -116,6 +116,11 @@ const sendJson = (path, method, value) => call(path, { method, body: JSON.string
 export const api = {
   me: () => call('/me'),
   staffClasses: () => call('/staff/classes'),
+  staffStudent: (id) => call(`/staff/students/${id}`),
+  timetable: () => call('/staff/timetable'),
+  salary: () => call('/staff/salary'),
+  announcements: () => call('/staff/notices'),
+  saveStaffContact: (phone) => sendJson('/staff/me', 'PATCH', { phone }),
   roster: (cls, date) => call(`/staff/attendance?cls=${encodeURIComponent(cls)}&date=${date}`),
   saveAttendance: (sheet) => sendJson('/staff/attendance', 'PUT', sheet),
   readRegister: (cls, date, file) => post('/staff/attendance/register', { cls, date }, file),

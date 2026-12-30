@@ -1,18 +1,22 @@
 import { useCallback, useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { Screen, Card, T, Chips, Button, Badge, Section, st } from '../../ui/kit';
-import { C, SUBJECTS } from '../../ui/theme';
-import { useLoad, Loading, Empty, Soft, Days, ClassPicker, useClassChoice, niceDay, input } from '../../ui/teacher';
-import { staff } from '../../staff';
-import { useStore } from '../../store';
+import { Ionicons } from '@expo/vector-icons';
+import Icon from '../../../ui/Icon';
+import { Screen, Card, T, Chips, Button, Badge, Section, st } from '../../../ui/kit';
+import { C, SUBJECTS } from '../../../ui/theme';
+import { useLoad, Loading, Empty, Soft, Days, ClassPicker, useClassChoice, niceDay, input } from '../../../ui/teacher';
+import { staff } from '../../../staff';
+import { useStore } from '../../../store';
 
 const IDS = Object.keys(SUBJECTS).filter((id) => id !== 'brk');
-const NAMES = IDS.map((id) => SUBJECTS[id].name);
 
 export default function ClassWork() {
-  const choice = useClassChoice();
-  const { cls } = choice;
+  const choice = useClassChoice({ all: true });
+  const { cls, current } = choice;
+  // In a class I only teach, only my subjects can be chosen.
+  const allowed = choice.admin || current?.incharge !== false ? IDS : IDS.filter((id) => current.subjects.includes(id));
+  const names = allowed.map((id) => SUBJECTS[id].name);
   const { celebrate } = useStore();
   const [tab, setTab] = useState('Homework');
   const [adding, setAdding] = useState(false);
@@ -34,16 +38,21 @@ export default function ClassWork() {
     if (ok) { reset(); celebrate(quiz ? 'Quiz added' : 'Homework added', cls); }
   };
 
-  if (cls === '') return <Screen title="Class work" back><Empty text="No class is set on your profile. Ask the school office." /></Screen>;
+  if (cls === '') return <Screen title="Class work"><Empty text="No class assigned yet. Ask the school office." /></Screen>;
 
   return (
-    <Screen title="Class work" back>
-      <ClassPicker {...choice} />
+    <Screen title="Class work">
+      <ClassPicker {...choice} setChosen={(c) => { choice.setChosen(c); reset(); }} />
+      <Card style={st.row} onPress={() => router.push('/teacher/requests?tab=submissions')}>
+        <Icon name="marks" size={28} />
+        <T w="m" style={{ flex: 1 }}>Grade submitted work</T>
+        <Ionicons name="chevron-forward" size={18} color={C.mute} />
+      </Card>
       <Chips items={['Homework', 'Quizzes']} value={tab} onChange={(t) => { setTab(t); reset(); }} />
 
       {adding ? (
         <Card style={{ gap: 12 }}>
-          <Chips items={NAMES} value={subject && SUBJECTS[subject].name} onChange={(n) => setSubject(IDS[NAMES.indexOf(n)])} />
+          <Chips items={names} value={subject && SUBJECTS[subject].name} onChange={(n) => setSubject(allowed[names.indexOf(n)])} />
           <TextInput style={input} value={title} onChangeText={setTitle} maxLength={100} placeholder="Title" placeholderTextColor={C.mute} accessibilityLabel="Title" />
           <T s={12} c={C.mute}>{quiz ? 'Quiz date' : 'Due date'}</T>
           <Days from={quiz ? -7 : 0} to={21} value={date} onChange={setDate} />
