@@ -42,7 +42,7 @@ const postDue = (w) => {
   const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   w.rules = w.rules.flatMap((r) => {
     if (r.next_on > day || (r.next_on === day && r.at > clock)) return [r];
-    w.homework.unshift({ id: `h${r.id}-${day}`, subject: r.subject, title: r.title, due_on: addDays(day, r.due_days) });
+    w.homework.unshift({ id: `h${r.id}-${day}`, subject: r.subject, title: r.title, due_on: addDays(day, r.due_days), file_name: r.file_name, uri: r.uri });
     if (!r.weekly) return [];
     let next = r.next_on;
     while (next <= day) next = addDays(next, 7);
@@ -72,14 +72,15 @@ const demo = {
   solveTicket: async (id) => change('tickets', (x) => x.id === id, { status: 'Solved' }),
   verifyFee: async () => {},
   gradeWork: async (student, key, grade) => change('submissions', (x) => x.student_id === student && x.assignment_key === key, { grade }),
-  addRule: async ({ cls, post_on, ...r }) => { workOf(cls).rules.push({ ...r, next_on: post_on, id: `r${Date.now()}` }); },
+  addRule: async ({ cls, post_on, file, ...r }) => { workOf(cls).rules.push({ ...r, next_on: post_on, id: `r${Date.now()}`, file_name: file?.name, uri: file?.uri }); },
   deleteRule: async (id) => { Object.values(work).forEach((w) => { w.rules = w.rules.filter((r) => r.id !== id); }); },
   work: async (cls) => (postDue(workOf(cls)), {
     rules: [...workOf(cls).rules],
     homework: [...workOf(cls).homework],
     quizzes: workOf(cls).quizzes.map((q) => ({ ...q, scored: Object.keys(marksOf[q.id] ?? {}).length })),
   }),
-  addHomework: async ({ cls, ...h }) => { workOf(cls).homework.unshift({ ...h, id: `h${Date.now()}` }); },
+  addHomework: async ({ cls, file, ...h }) => { workOf(cls).homework.unshift({ ...h, id: `h${Date.now()}`, file_name: file?.name, uri: file?.uri }); },
+  homeworkFile: async (h) => h.uri,
   addQuiz: async ({ cls, ...q }) => { workOf(cls).quizzes.unshift({ ...q, id: `q${Date.now()}` }); },
   scores: async (id) => (rosters[classOfQuiz(id)] ?? []).map((s) => ({ name: s.name, roll: s.roll, score: marksOf[id]?.[s.roll] ?? null })),
   setScore: async (id, roll, score) => { (marksOf[id] ??= {})[roll] = score; },
@@ -136,6 +137,7 @@ const real = {
   gradeWork: (student, key, grade) => api.gradeWork(student, key, grade),
   work: (cls) => api.staffWork(cls),
   addHomework: (homework) => api.addHomework(homework),
+  homeworkFile: async (h) => (await api.homeworkFile(h.id)).url,
   addRule: (rule) => api.addRule(rule),
   deleteRule: (id) => api.deleteRule(id),
   addQuiz: (quiz) => api.addQuiz(quiz),

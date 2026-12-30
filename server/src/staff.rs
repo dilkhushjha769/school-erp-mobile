@@ -1,11 +1,11 @@
 //! Teacher and admin endpoints. A teacher sees students only of the classes they are in charge of.
 //! Homework, quizzes and scores are also open for a subject they teach (class_teaching).
-use axum::{extract::{Path, Query, State}, http::StatusCode, Json};
+use axum::{extract::{Multipart, Path, Query, State}, http::StatusCode, Json};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use crate::{auth::User, error::{ApiError, Result}, push::Message, App};
+use crate::{auth::User, error::{ApiError, Result}, files::{read_form, Form}, push::Message, App};
 
 const STAFF: [&str; 2] = ["teacher", "admin"];
 
@@ -160,35 +160,57 @@ async fn tell_class(app: &App, cls: &str, kind: &str, title: String, href: Strin
     Ok(())
 }
 
-#[derive(Deserialize)]
-pub struct NewHomework { subject: String, title: String, due_on: chrono::NaiveDate, cls: Option<String> }
+fn day(form: &Form, key: &str) -> Result<chrono::NaiveDate> {
+    form.text(key).parse().map_err(|_| ApiError::bad("Check the date"))
+}
 
-pub async fn add_homework(State(app): State<App>, user: User, Json(h): Json<NewHomework>) -> Result<StatusCode> {
+/// A multipart form, so the teacher can attach a file.
+pub async fn add_homework(State(app): State<App>, user: User, form: Multipart) -> Result<StatusCode> {
     user.allow(&STAFF)?;
-    check_work(&h.subject, &h.title)?;
-    let cls = target_class(&app, &user, h.cls).await?;
-    may_teach(&app, &user, &cls, &h.subject).await?;
-    let id: String = sqlx::query_scalar("insert into homework (cls, subject, title, due_on) values ($1, $2, $3, $4) returning id")
-        .bind(&cls).bind(&h.subject).bind(h.title.trim()).bind(h.due_on).fetch_one(&app.db).await?;
-    tell_class(&app, &cls, "work", format!("New homework: {}", h.title.trim()), format!("/assignments?focus={id}")).await?;
+    let mut form = read_form(form).await?;
+    let (subject, title, due_on) = (form.text("subject").to_owned(), form.text("title").to_owned(), day(&form, "due_on")?);
+    check_work(&subject, &title)?;
+    let cls = target_class(&app, &user, Some(form.text("cls").to_owned())).await?;
+    may_teach(&app, &user, &cls, &subject).await?;
+    let file = app.put(user.id, "homework", &mut form).await?;
+    let id: String = sqlx::query_scalar("insert into homework (cls, subject, title, due_on, file_path, file_name) values ($1, $2, $3, $4, $5, $6) returning id")
+        .bind(&cls).bind(&subject).bind(&title).bind(due_on)
+        .bind(file.as_ref().map(|f| &f.path)).bind(file.as_ref().map(|f| &f.name))
+        .fetch_one(&app.db).await?;
+    tell_class(&app, &cls, "work", format!("New homework: {title}"), format!("/assignments?focus={id}")).await?;
     Ok(StatusCode::CREATED)
 }
 
-#[derive(Deserialize)]
-pub struct NewRule { subject: String, title: String, post_on: chrono::NaiveDate, at: String, due_days: i16, weekly: bool, cls: Option<String> }
+/// Short-lived link to the file of one homework, for its class and for the staff who teach it.
+pub async fn homework_file(State(app): State<App>, user: User, Path(id): Path<String>) -> Result<Json<Value>> {
+    let (cls, subject, path): (String, String, Option<String>) = sqlx::query_as("select cls, subject, file_path from homework where id = $1")
+        .bind(id).fetch_optional(&app.db).await?.ok_or(ApiError::missing())?;
+    if STAFF.contains(&user.role.as_str()) {
+        may_teach(&app, &user, &cls, &subject).await?;
+    } else if user.cls != cls {
+        return Err(ApiError::missing());
+    }
+    Ok(Json(json!({ "url": app.link(&path.ok_or(ApiError::missing())?, 300).await? })))
+}
 
-/// Homework that the server posts by itself, once or every week.
-pub async fn add_rule(State(app): State<App>, user: User, Json(r): Json<NewRule>) -> Result<StatusCode> {
+/// Homework that the server posts by itself, once or every week. A multipart form, like add_homework.
+pub async fn add_rule(State(app): State<App>, user: User, form: Multipart) -> Result<StatusCode> {
     user.allow(&STAFF)?;
-    check_work(&r.subject, &r.title)?;
-    let at = chrono::NaiveTime::parse_from_str(&r.at, "%H:%M").map_err(|_| ApiError::bad("Check the time"))?;
-    if !(0..=60).contains(&r.due_days) { return Err(ApiError::bad("Check the due date")); }
+    let mut form = read_form(form).await?;
+    let (subject, title, post_on) = (form.text("subject").to_owned(), form.text("title").to_owned(), day(&form, "post_on")?);
+    check_work(&subject, &title)?;
+    let at = chrono::NaiveTime::parse_from_str(form.text("at"), "%H:%M").map_err(|_| ApiError::bad("Check the time"))?;
+    let due_days: i16 = form.text("due_days").parse().ok().filter(|d| (0..=60).contains(d)).ok_or(ApiError::bad("Check the due date"))?;
+    let weekly = form.text("weekly") == "true";
     let today: chrono::NaiveDate = sqlx::query_scalar("select (now() at time zone $1)::date").bind(&app.timezone).fetch_one(&app.db).await?;
-    if r.post_on < today { return Err(ApiError::bad("Choose today or a later day")); }
-    let cls = target_class(&app, &user, r.cls).await?;
-    may_teach(&app, &user, &cls, &r.subject).await?;
-    sqlx::query("insert into homework_rules (teacher_id, cls, subject, title, weekly, next_on, at_time, due_days) values ($1, $2, $3, $4, $5, $6, $7, $8)")
-        .bind(user.id).bind(&cls).bind(&r.subject).bind(r.title.trim()).bind(r.weekly).bind(r.post_on).bind(at).bind(r.due_days)
+    if post_on < today { return Err(ApiError::bad("Choose today or a later day")); }
+    let cls = target_class(&app, &user, Some(form.text("cls").to_owned())).await?;
+    may_teach(&app, &user, &cls, &subject).await?;
+    let file = app.put(user.id, "homework", &mut form).await?;
+    sqlx::query("insert into homework_rules (teacher_id, cls, subject, title, weekly, next_on, at_time, due_days, file_path, file_name)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)")
+        .bind(user.id).bind(&cls).bind(&subject).bind(&title).bind(weekly).bind(post_on).bind(at).bind(due_days)
+        .bind(file.as_ref().map(|f| &f.path)).bind(file.as_ref().map(|f| &f.name))
         .execute(&app.db).await?;
     Ok(StatusCode::CREATED)
 }
@@ -198,7 +220,11 @@ pub async fn delete_rule(State(app): State<App>, user: User, Path(id): Path<Uuid
     let (cls, subject): (String, String) = sqlx::query_as("select cls, subject from homework_rules where id = $1")
         .bind(id).fetch_optional(&app.db).await?.ok_or(ApiError::missing())?;
     may_teach(&app, &user, &cls, &subject).await?;
-    sqlx::query("delete from homework_rules where id = $1").bind(id).execute(&app.db).await?;
+    let path: Option<String> = sqlx::query_scalar("delete from homework_rules where id = $1 returning file_path")
+        .bind(id).fetch_optional(&app.db).await?.flatten();
+    // Homework already posted by this rule shares the file, so it stays then.
+    let used: bool = sqlx::query_scalar("select exists(select 1 from homework where file_path = $1)").bind(&path).fetch_one(&app.db).await?;
+    if !used { app.remove(path).await; }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -213,8 +239,8 @@ async fn post_due(app: &App) -> std::result::Result<(), sqlx::Error> {
               or exists(select 1 from class_incharge i where i.teacher_id = r.teacher_id and i.cls = r.cls)
               or exists(select 1 from class_teaching c where c.teacher_id = r.teacher_id and c.cls = r.cls and c.subject = r.subject))
           for update of r skip locked),
-        posted as (insert into homework (cls, subject, title, due_on)
-          select cls, subject, title, today + due_days::int from due returning id, cls, title),
+        posted as (insert into homework (cls, subject, title, due_on, file_path, file_name)
+          select cls, subject, title, today + due_days::int, file_path, file_name from due returning id, cls, title),
         moved as (update homework_rules r set next_on = r.next_on + 7 * ((d.today - r.next_on) / 7 + 1)
           from due d where r.id = d.id and d.weekly),
         done as (delete from homework_rules r using due d where r.id = d.id and not d.weekly)
@@ -288,10 +314,10 @@ pub async fn work(State(app): State<App>, user: User, Query(q): Query<ForClass>)
     if !all && subjects.is_empty() { return Err(ApiError(StatusCode::FORBIDDEN, "You do not teach this class")); }
     let sql = r#"select json_build_object(
       'homework', coalesce((select json_agg(h) from (
-          select id, subject, title, due_on from homework where cls = $1 and ($2 or subject = any($3))
+          select id, subject, title, due_on, file_name from homework where cls = $1 and ($2 or subject = any($3))
           order by due_on desc limit 50) h), '[]'),
       'rules', coalesce((select json_agg(r) from (
-          select id, subject, title, weekly, next_on, to_char(at_time, 'HH24:MI') as at, due_days
+          select id, subject, title, weekly, next_on, to_char(at_time, 'HH24:MI') as at, due_days, file_name
           from homework_rules where cls = $1 and ($2 or subject = any($3)) order by next_on, at_time) r), '[]'),
       'quizzes', coalesce((select json_agg(q) from (
           select id, subject, title, held_on, max_score as max,

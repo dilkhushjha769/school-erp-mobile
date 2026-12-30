@@ -7,6 +7,7 @@ import { C, SUBJECTS } from '../ui/theme';
 import Ring from '../ui/Ring';
 import Attach from '../ui/Attach';
 import { useStore } from '../store';
+import openHomework from '../ui/openHomework';
 
 export default function Assignments() {
   const { assignments, submitAssignment, undoAssignment } = useStore();
@@ -36,6 +37,13 @@ export default function Assignments() {
               </View>
               {a.grade ? <T s={20} w="b" c={C.good}>{a.grade}</T> : <T s={12} w="m" c={a.due === 'Today' ? C.bad : C.mute}>{a.due}</T>}
             </View>
+            {a.file_name && (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Open ${a.file_name}`} onPress={() => openHomework(a)} style={[st.row, { minHeight: 44 }]}>
+                <Ionicons name="document-text-outline" size={22} color={C.primary} />
+                <T s={13} w="m" c={C.primary} style={{ flex: 1 }} numberOfLines={1}>{a.file_name}</T>
+                <Ionicons name="open-outline" size={18} color={C.mute} />
+              </Pressable>
+            )}
             {!a.done && open !== a.id && <Button icon="cloud-upload-outline" title="Upload work" onPress={() => setOpen(a.id)} />}
             {!a.done && open === a.id && (file ? (
               <>

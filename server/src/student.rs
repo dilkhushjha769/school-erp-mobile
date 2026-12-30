@@ -68,7 +68,7 @@ async fn class_data(app: &App, student: Uuid, cls: &str) -> sqlx::Result<Value> 
       'classes', coalesce((select json_agg(c) from (
           select subject as id, teacher, room, topic, done, total from class_subjects where cls = $2 order by subject) c), '[]'),
       'homework', coalesce((select json_agg(h) from (
-          select id, subject, title, due_on from homework where cls = $2 order by due_on) h), '[]'),
+          select id, subject, title, due_on, file_name from homework where cls = $2 order by due_on) h), '[]'),
       'quizzes', coalesce((select json_agg(q) from (
           select z.id, z.subject, z.title, z.held_on, z.max_score as max, s.score
           from quizzes z left join quiz_scores s on s.quiz_id = z.id and s.student_id = $1
