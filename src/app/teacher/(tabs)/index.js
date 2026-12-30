@@ -1,158 +1,216 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, Card, T, Button, Section, Badge, st } from '../../../ui/kit';
+import { Screen, Card, T, Button, Section, st } from '../../../ui/kit';
 import { C, SUBJECTS } from '../../../ui/theme';
 import Ring from '../../../ui/Ring';
 import Avatar from '../../../ui/Avatar';
+import { Appear } from '../../../ui/motion';
+import { Board, Float, Picture } from '../../../ui/teacherArt';
+import { Wallet } from '../../../ui/financeArt';
+import { Soft, useLoad, niceDay } from '../../../ui/teacher';
+import { ask } from '../../../ui/pick';
 import { live } from '../../../api';
+import { busData } from '../../../busData';
 import { staff, today } from '../../../staff';
 import { dayIso, MONTHS } from '../../../ui/dates';
 import { dayPlan, toMins } from '../../../ui/teacherSchedule';
-import Icon from '../../../ui/Icon';
-import { Wallet } from '../../../ui/financeArt';
 import { useStore } from '../../../store';
+
+const name = (p) => (p.subject === 'brk' ? 'Break' : SUBJECTS[p.subject].name);
 
 export default function TeacherHome() {
   const { profile, role } = useStore();
-  const [classes, setClasses] = useState(null);
-  const [error, setError] = useState(null);
-  const [waiting, setWaiting] = useState(0);
-  const [leaveCount, setLeaveCount] = useState(0);
-  const [ungraded, setUngraded] = useState(0);
-  const [rows, setRows] = useState([]);
   const date = today();
-
-  const load = useCallback(() => {
-    setError(null);
-    staff.classes(dayIso(today())).then(setClasses).catch((e) => setError(e.message));
-  }, []);
-  useFocusEffect(load);
-  useFocusEffect(useCallback(() => { staff.timetable().then(setRows).catch(() => {}); }, []));
-
+  const iso = dayIso(date);
+  const loadClasses = useCallback(() => staff.classes(dayIso(today())), []);
+  const { data: classes, error, load } = useLoad(loadClasses);
+  const { data: inbox, busy, run } = useLoad(staff.inbox);
+  const { data: rows } = useLoad(staff.timetable);
+  const { data: skips } = useLoad(busData.all);
+  // Redraw each half minute, so the running class and its time left stay right.
+  const [, setTick] = useState(0);
   useFocusEffect(useCallback(() => {
-    staff.inbox()
-      .then((i) => {
-        const leaves = i.leaves.filter((x) => x.status === 'Waiting').length;
-        setLeaveCount(leaves);
-        setUngraded(i.submissions.filter((x) => !x.grade).length);
-        setWaiting(
-          leaves
-          + i.submissions.filter((x) => !x.grade).length
-          + i.tickets.filter((x) => x.status === 'Sent').length
-          + (i.receipts?.length ?? 0),
-        );
-      })
-      .catch(() => {
-        setLeaveCount(0);
-        setWaiting(0);
-      });
+    const id = setInterval(() => setTick((n) => n + 1), 30_000);
+    return () => clearInterval(id);
   }, []));
 
   const mine = (classes ?? []).filter((c) => c.incharge !== false);
   const others = (classes ?? []).filter((c) => c.incharge === false);
-  const primaryBatch = mine[0]?.cls;
-  const { list: dayPeriods, current, upcoming, minutes } = dayPlan(rows);
+  const { list: periods, current, upcoming, minutes } = dayPlan(rows ?? []);
   const hero = current ?? upcoming[0];
-  const after = current ? upcoming[0] : upcoming[1];
-  const title = (p) => (p.subject === 'brk' ? 'Break' : `${SUBJECTS[p.subject].name} · ${p.cls}`);
+  const lessons = periods.filter((p) => p.subject !== 'brk');
+  const taught = lessons.filter((p) => toMins(p.end) <= minutes).length;
+  const passed = current ? (minutes - toMins(current.start)) / (toMins(current.end) - toMins(current.start)) : 0;
+
+  const leaves = inbox?.leaves.filter((x) => x.status === 'Waiting') ?? [];
+  const ungraded = inbox?.submissions.filter((x) => !x.grade).length ?? 0;
+  const messages = inbox?.tickets.filter((x) => x.status === 'Sent').length ?? 0;
+  const riders = new Set((skips ?? []).filter((x) => x.on_date === iso).map((x) => x.student_id)).size;
+  const waiting = leaves.length + ungraded + messages + (inbox?.receipts?.length ?? 0);
 
   const displayName = live ? (profile?.name?.split(' ')[0] || 'Teacher') : 'Teacher';
+  const hour = live ? new Date().getHours() : Math.floor(minutes / 60);
+  const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const attendance = (cls) => router.push({ pathname: '/teacher/attendance', params: { cls } });
 
-  // Same icon grid as the student home.
-  const gridLinks = [
-    ['Attendance', 'attendance', primaryBatch ? { pathname: '/teacher/attendance', params: { cls: primaryBatch } } : '/teacher/students', 0],
-    ['Leaves', 'leave', '/teacher/requests?tab=leaves', leaveCount],
-    ['Grade\nwork', 'marks', '/teacher/requests?tab=submissions', ungraded],
-    ['Homework', 'work', '/teacher/work', 0],
-    ['Announce', 'announce', '/teacher/notice', 0],
-    ['Students', 'students', '/teacher/students', 0],
-    ['Calendar', 'calendar', '/teacher/calendar', 0],
-    ['Salary', 'salary', '/teacher/salary', 0],
+  const actions = [
+    ['Attendance', 'attendance', () => (mine[0] ? attendance(mine[0].cls) : router.push('/teacher/students')), 0],
+    ['Homework', 'homework', () => router.push('/teacher/work'), 0],
+    ['Grade', 'grade', () => router.push('/teacher/requests?tab=submissions'), ungraded],
+    ['Leaves', 'leave', () => router.push('/teacher/requests?tab=leaves'), leaves.length],
+    ['Announce', 'announce', () => router.push('/teacher/notice'), 0],
+    ['Students', 'students', () => router.push('/teacher/students'), 0],
+    ['Calendar', 'calendar', () => router.push('/teacher/calendar'), 0],
+    ['Salary', 'salary', () => router.push('/teacher/salary'), 0],
   ];
+  const inboxLinks = [
+    ['Work to grade', ungraded, 'ribbon', C.warn, 'submissions'],
+    ['Messages', messages, 'chatbubble-ellipses', C.primary, 'tickets'],
+    ['Not on bus', riders, 'bus', '#C23A78', 'bus'],
+  ].filter(([, n]) => n > 0);
 
-  const subjects = (c) => (c.subjects ?? []).map((id) => SUBJECTS[id]?.name).filter(Boolean).join(', ');
+  const reject = async (l) => {
+    if (await ask('Reject leave?', `${l.student} will be told.`, 'Reject')) run(() => staff.decideLeave(l.id, 'Rejected'));
+  };
 
   return (
     <Screen>
-      {/* Header matching Student Panel */}
       <View style={st.row}>
-        <View style={{ flex: 1 }}>
-          <T s={13} c={C.mute}>{`${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`}</T>
-          <T s={24} w="b">{`Hi, ${displayName}`}</T>
-        </View>
-        <Pressable
-          accessibilityLabel={`Requests, ${waiting} waiting`}
-          onPress={() => router.push('/teacher/requests')}
-          style={[s.circle, { backgroundColor: C.card }]}
-        >
-          <Ionicons name="notifications-outline" size={22} color={C.ink} />
-          {waiting > 0 && (
-            <View style={s.dotCount}>
-              <T s={10} w="b" c="#fff">{waiting > 9 ? '9+' : waiting}</T>
-            </View>
-          )}
+        <Pressable accessibilityLabel="Open profile" onPress={() => router.push('/teacher/profile')}>
+          <Avatar profile={{ ...profile, name: displayName }} size={48} />
         </Pressable>
-        <Pressable
-          accessibilityLabel="Open profile"
-          onPress={() => router.push('/teacher/profile')}
-          style={s.circle}
-        >
-          <Avatar profile={{ ...profile, name: displayName }} size={44} />
+        <View style={{ flex: 1 }}>
+          <T s={12} c={C.mute}>{`${date.getDate()} ${MONTHS[date.getMonth()]} · ${greet}`}</T>
+          <T s={22} w="b" numberOfLines={1}>{displayName}</T>
+        </View>
+        <Pressable accessibilityLabel={`Requests, ${waiting} waiting`} onPress={() => router.push('/teacher/requests')} style={s.bell}>
+          <Ionicons name="notifications-outline" size={22} color={C.ink} />
+          {waiting > 0 && <View style={s.count}><T s={10} w="b" c="#fff">{waiting > 9 ? '9+' : waiting}</T></View>}
         </Pressable>
       </View>
 
-      {/* Hero Now / Upcoming class card with day rail */}
-      {hero && (
-        <Card style={{ backgroundColor: C.ink }} onPress={() => router.push('/teacher/timetable')}>
-          <View style={st.row}>
-            <Badge subject={hero.subject} size={50} />
-            <View style={{ flex: 1 }}>
-              <T s={20} w="b" c="#fff">
-                {title(hero)}
-              </T>
-              <T s={13} c="#C5CAE8">{`${hero.room} · ${hero.start} – ${hero.end}`}</T>
-            </View>
-            <View style={s.pill}>
-              <T s={11} w="b" c={C.ink}>
-                {current ? `${toMins(current.end) - minutes}m left` : 'Up next'}
-              </T>
-            </View>
+      {/* The class running now, the next one, or the end of the day */}
+      <Card style={s.hero} onPress={() => router.push('/teacher/timetable')}>
+        <View style={st.row}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <View style={s.pill}><T s={11} w="b">{current ? `Now · ${toMins(current.end) - minutes}m left` : hero ? `Next · ${hero.start}` : lessons.length ? 'All done' : 'Free day'}</T></View>
+            <T s={24} w="b" c="#fff">{hero ? name(hero) : lessons.length ? 'Nice work today' : 'No classes'}</T>
+            <T s={13} c="#C5CAE8">{hero ? [hero.cls, hero.room].filter(Boolean).join(' · ') : lessons.length ? `${lessons.length} classes taught` : 'Enjoy your time'}</T>
           </View>
-          <View style={s.rail}>
-            {dayPeriods.map((p) => (
-              <View
-                key={p.start}
-                style={{
-                  flex: Math.max(10, toMins(p.end) - toMins(p.start)),
-                  height: p === current ? 10 : 6,
-                  borderRadius: 5,
-                  backgroundColor: p === current ? C.bus : toMins(p.end) <= minutes ? '#8C95D6' : '#343E73',
-                }}
-              />
-            ))}
+          <Board done={!hero} />
+        </View>
+        {current && <View style={s.track}><View style={[s.fill, { width: `${Math.round(passed * 100)}%` }]} /></View>}
+      </Card>
+
+      {lessons.length > 0 && (
+        <>
+          <Section title={`Today · ${taught}/${lessons.length}`} action="Timetable" onAction={() => router.push('/teacher/timetable')} />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+            {lessons.map((p) => {
+              const sub = SUBJECTS[p.subject];
+              const past = toMins(p.end) <= minutes;
+              const on = p === current;
+              return (
+                <Pressable key={p.start} accessibilityRole="button" accessibilityLabel={`${sub.name}, ${p.cls}, ${p.start}`}
+                  onPress={() => (mine.some((c) => c.cls === p.cls) ? attendance(p.cls) : router.push('/teacher/timetable'))}
+                  style={[s.period, { backgroundColor: on ? sub.color : sub.tint, opacity: past ? 0.45 : 1 }]}>
+                  <Ionicons name={past ? 'checkmark-circle' : sub.icon} size={22} color={on ? '#fff' : sub.color} />
+                  <T s={15} w="b" c={on ? '#fff' : C.ink}>{p.start}</T>
+                  <T s={11} c={on ? '#fff' : C.mute} numberOfLines={1}>{p.cls}</T>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </>
+      )}
+
+      {error && <Card style={{ gap: 12 }}><T c={C.bad}>{error}</T><Button title="Try again" onPress={load} /></Card>}
+      {!classes && !error && <ActivityIndicator color={C.primary} />}
+
+      {mine.map((c, n) => {
+        const marked = c.students > 0 && c.marked >= c.students;
+        return (
+          <Appear key={c.cls} delay={n * 60}>
+            <Card style={{ gap: 14 }}>
+              <View style={[st.row, { gap: 16 }]}>
+                <Ring value={marked ? c.present / c.students : 0} size={92} width={10} color={C.good} label={marked ? `${c.present} of ${c.students} present` : 'Attendance not marked'}>
+                  <T s={20} w="b">{marked ? c.present : '–'}</T>
+                  <T s={10} c={C.mute}>{`of ${c.students}`}</T>
+                </Ring>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <T s={17} w="b">{c.cls}</T>
+                  <T s={12} c={marked ? C.good : C.warn} w="m">{marked ? `${c.students - c.present} absent today` : 'Attendance pending'}</T>
+                  {c.auto ? <T s={11} c={C.mute}>{`Camera at ${c.auto}`}</T> : null}
+                </View>
+              </View>
+              {marked ? <Soft title="Edit attendance" onPress={() => attendance(c.cls)} />
+                : <Button icon="checkmark-done" title="Take attendance" onPress={() => attendance(c.cls)} />}
+            </Card>
+          </Appear>
+        );
+      })}
+
+      {(leaves.length > 0 || inboxLinks.length > 0) && <Section title="Needs you" />}
+      {leaves.slice(0, 2).map((l) => (
+        <Card key={l.id} style={st.row}>
+          <Avatar profile={{ name: l.student }} size={42} color={C.soft} textColor={C.primary} />
+          <View style={{ flex: 1 }}>
+            <T s={14} w="m" numberOfLines={1}>{l.student}</T>
+            <T s={11} c={C.mute} numberOfLines={1}>{`${l.reason} · ${niceDay(l.from_date)}${l.to_date === l.from_date ? '' : ` to ${niceDay(l.to_date)}`}`}</T>
           </View>
-          {after && <T s={12} c="#C5CAE8">{`Next: ${title(after)} at ${after.start}`}</T>}
+          <Pressable disabled={busy} accessibilityLabel={`Reject leave of ${l.student}`} onPress={() => reject(l)} style={[s.decide, { backgroundColor: '#FCE5E3' }]}>
+            <Ionicons name="close" size={22} color={C.bad} />
+          </Pressable>
+          <Pressable disabled={busy} accessibilityLabel={`Approve leave of ${l.student}`} onPress={() => run(() => staff.decideLeave(l.id, 'Approved'))} style={[s.decide, { backgroundColor: '#DFF4EC' }]}>
+            <Ionicons name="checkmark" size={22} color={C.good} />
+          </Pressable>
+        </Card>
+      ))}
+      {inboxLinks.length > 0 && (
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {inboxLinks.map(([label, n, icon, color, tab]) => (
+            <Card key={tab} style={s.stat} onPress={() => router.push(`/teacher/requests?tab=${tab}`)}>
+              <Ionicons name={icon} size={20} color={color} />
+              <T s={22} w="b">{n}</T>
+              <T s={11} c={C.mute} numberOfLines={1}>{label}</T>
+            </Card>
+          ))}
+        </View>
+      )}
+      {inbox && !waiting && !riders && (
+        <Card style={st.row}>
+          <Float by={4}><Ionicons name="sparkles" size={24} color={C.bus} /></Float>
+          <T s={14} w="m">You are all caught up</T>
         </Card>
       )}
 
+      <Section title="Quick actions" />
       <View style={s.grid}>
-        {gridLinks.map(([label, icon, href, badge]) => (
-          <Pressable key={label} accessibilityRole="button" onPress={() => router.push(href)}
-            style={({ pressed }) => [s.tile, pressed && { opacity: 0.55 }]}>
-            <View>
-              <Icon name={icon} size={34} />
-              {badge > 0 && (
-                <View style={s.tileBadge}>
-                  <T s={10} w="b" c="#fff">{badge > 9 ? '9+' : badge}</T>
-                </View>
-              )}
-            </View>
-            <T s={12} style={{ textAlign: 'center', lineHeight: 17 }}>{label}</T>
-          </Pressable>
+        {actions.map(([label, art, open, badge], n) => (
+          <Appear key={label} delay={n * 40} style={s.cell}>
+            <Pressable accessibilityRole="button" onPress={open} style={({ pressed }) => [s.tile, pressed && { transform: [{ scale: 0.93 }] }]}>
+              <Picture name={art} />
+              <T s={11} w="m" numberOfLines={1}>{label}</T>
+              {badge > 0 && <View style={s.count}><T s={10} w="b" c="#fff">{badge > 9 ? '9+' : badge}</T></View>}
+            </Pressable>
+          </Appear>
         ))}
       </View>
+
+      {others.length > 0 && <Section title="Also teaching" />}
+      {others.map((c) => (
+        <Card key={c.cls} style={st.row} onPress={() => router.push('/teacher/timetable')}>
+          <Picture name="students" size={40} />
+          <View style={{ flex: 1 }}>
+            <T w="b" s={15}>{c.cls}</T>
+            <T s={12} c={C.mute}>{[(c.subjects ?? []).map((id) => SUBJECTS[id]?.name).filter(Boolean).join(', '), `${c.students} students`].filter(Boolean).join(' · ')}</T>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={C.mute} />
+        </Card>
+      ))}
+      {classes && !classes.length && <Card><T c={C.mute}>No classes assigned yet.</T></Card>}
 
       {role === 'admin' && (
         <Card style={[st.row, { backgroundColor: C.ink }]} onPress={() => router.push('/teacher/finance')}>
@@ -175,119 +233,21 @@ export default function TeacherHome() {
         </Card>
       )}
 
-      {/* Upcoming classes preview */}
-      {upcoming.length > 0 && (
-        <>
-          <Section title="Upcoming" action="Timetable" onAction={() => router.push('/teacher/timetable')} />
-          {upcoming.slice(0, 2).map((p) => (
-            <Card
-              key={p.start}
-              style={st.row}
-              onPress={() => router.push({ pathname: '/teacher/attendance', params: { cls: p.cls } })}
-            >
-              <Badge subject={p.subject} size={42} />
-              <View style={{ flex: 1 }}>
-                <T w="m" s={15}>{`${SUBJECTS[p.subject].name} · ${p.cls}`}</T>
-                <T s={12} c={C.mute}>{`${p.start} · ${p.room}`}</T>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={C.mute} />
-            </Card>
-          ))}
-        </>
-      )}
-
-      {/* In-charge batch */}
-      <Section title="My batch" />
-      {error && (
-        <Card style={{ gap: 12 }}>
-          <T c={C.bad}>{error}</T>
-          <Button title="Try again" onPress={load} />
-        </Card>
-      )}
-      {!classes && !error && <ActivityIndicator color={C.primary} />}
-      {mine.map((c) => {
-        const done = c.students > 0 && c.marked >= c.students;
-        return (
-          <Card key={c.cls} style={st.row} onPress={() => router.push({ pathname: '/teacher/attendance', params: { cls: c.cls } })}>
-            <Ring value={c.students ? c.marked / c.students : 0} size={48} width={5} color={done ? C.good : C.primary} label={`${c.marked} of ${c.students} marked`}>
-              <Ionicons name={done ? 'checkmark' : 'people'} size={18} color={done ? C.good : C.primary} />
-            </Ring>
-            <View style={{ flex: 1 }}>
-              <T w="b" s={16}>{c.cls}</T>
-              <T s={12} c={C.mute}>
-                {[subjects(c), `${c.present}/${c.students} present`].filter(Boolean).join(' · ')}
-              </T>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={C.mute} />
-          </Card>
-        );
-      })}
-      {others.length > 0 && others.map((c) => (
-        <Card key={c.cls} style={st.row} onPress={() => router.push('/teacher/timetable')}>
-          <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="book-outline" size={20} color={C.primary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <T w="b" s={16}>{c.cls}</T>
-            <T s={12} c={C.mute}>{[subjects(c), `${c.students} students`].filter(Boolean).join(' · ')}</T>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={C.mute} />
-        </Card>
-      ))}
-      {classes && !mine.length && !others.length && (
-        <Card><T c={C.mute}>No classes assigned yet.</T></Card>
-      )}
-
     </Screen>
   );
 }
 
 const s = StyleSheet.create({
-  circle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: C.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dotCount: {
-    position: 'absolute',
-    top: 3,
-    right: 3,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    paddingHorizontal: 3,
-    backgroundColor: C.bad,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pill: {
-    backgroundColor: C.bus,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  rail: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    marginTop: 14,
-    marginBottom: 8,
-  },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14, paddingVertical: 6 },
-  tile: { alignItems: 'center', gap: 8, width: '24%', minHeight: 80 },
-  tileBadge: {
-    position: 'absolute',
-    top: -6,
-    right: -10,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    paddingHorizontal: 4,
-    backgroundColor: C.bad,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  bell: { width: 44, height: 44, borderRadius: 16, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
+  count: { position: 'absolute', top: 4, right: 4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center' },
+  hero: { backgroundColor: C.ink, gap: 12, padding: 18 },
+  pill: { alignSelf: 'flex-start', backgroundColor: C.bus, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 },
+  track: { height: 6, borderRadius: 3, backgroundColor: '#343E73', overflow: 'hidden' },
+  fill: { height: 6, borderRadius: 3, backgroundColor: C.bus },
+  period: { width: 92, borderRadius: 20, padding: 12, gap: 4 },
+  decide: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  stat: { flex: 1, padding: 14, gap: 2 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
+  cell: { width: '23.5%' },
+  tile: { backgroundColor: C.card, borderRadius: 18, alignItems: 'center', paddingVertical: 12, gap: 6 },
 });
