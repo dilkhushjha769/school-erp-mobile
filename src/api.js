@@ -150,6 +150,8 @@ export const api = {
   finance: (month) => call(`/finance?month=${month}`),
   addFee: (fee) => sendJson('/finance/fees', 'POST', fee),
   collectFee: (id, pay) => sendJson(`/finance/fees/${id}/pay`, 'POST', pay),
+  feeReceipt: (id) => call(`/finance/fees/${id}/receipt`),
+  rejectReceipt: (id) => call(`/finance/fees/${id}/receipt`, { method: 'DELETE' }),
   remindFee: (id) => call(`/finance/fees/${id}/remind`, { method: 'POST' }),
   setStaffPay: (id, pay) => sendJson(`/finance/staff/${id}`, 'PUT', pay),
   payStaff: (id, pay) => sendJson(`/finance/staff/${id}/pay`, 'POST', pay),

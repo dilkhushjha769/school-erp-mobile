@@ -75,6 +75,8 @@ export const financeDemo = {
     payments = [...payments, row(next(), 'fee', f.amount, f.student, f.title, today, { method, reference, due: f })];
   },
   remindFee: async () => {},
+  feeReceipt: async () => null,
+  rejectReceipt: async (id) => { dues = dues.map((d) => (d.id === id ? { ...d, status: 'Due' } : d)); },
   setStaffPay: async (id, pay) => { staffList = staffList.map((s) => (s.id === id ? { ...s, ...pay } : s)); },
   payStaff: async (id, { method, reference, month }) => {
     if (payments.some((p) => p.teacher_id === id && p.month === month)) throw new Error('Already paid');

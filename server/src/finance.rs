@@ -1,4 +1,4 @@
-//! School money. Admin only. Every rupee in or out is one row in `payments`.
+//! School money. Admin and finance logins only. Every rupee in or out is one row in `payments`.
 use axum::{extract::{Path, Query, State}, http::StatusCode, Json};
 use chrono::NaiveDate;
 use serde::Deserialize;
@@ -10,7 +10,7 @@ use crate::{auth::User, error::{ApiError, Result}, push::Message, App};
 const METHODS: [&str; 4] = ["Cash", "UPI", "Bank", "Cheque"];
 const MAX: i32 = 100_000_000;
 
-fn admin(user: &User) -> Result<()> { user.allow(&["admin"]) }
+fn admin(user: &User) -> Result<()> { user.allow(&["admin", "finance"]) }
 
 fn money(n: i32) -> Result<i32> {
     if (1..=MAX).contains(&n) { Ok(n) } else { Err(ApiError::bad("Enter a valid amount")) }
@@ -147,6 +147,26 @@ pub async fn remind(State(app): State<App>, user: User, Path(id): Path<Uuid>) ->
             returning student_id, title")
         .bind(id).fetch_optional(&app.db).await?;
     let (student, title) = sent.ok_or(ApiError(StatusCode::CONFLICT, "Already reminded today"))?;
+    app.push(vec![Message { student, title, href: format!("/fees?focus={id}") }]);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Short-lived link to the receipt a student attached.
+pub async fn receipt(State(app): State<App>, user: User, Path(id): Path<Uuid>) -> Result<Json<Value>> {
+    admin(&user)?;
+    let path: Option<String> = sqlx::query_scalar("select receipt_path from fees where id = $1")
+        .bind(id).fetch_optional(&app.db).await?.flatten();
+    Ok(Json(json!({ "url": app.link(&path.ok_or(ApiError::missing())?, 300).await? })))
+}
+
+/// The receipt is not accepted: the fee is due again and the student is told.
+pub async fn reject_receipt(State(app): State<App>, user: User, Path(id): Path<Uuid>) -> Result<StatusCode> {
+    admin(&user)?;
+    let sent: Option<(Uuid, String)> = sqlx::query_as("with u as (update fees set status = 'Due' where id = $1 and status = 'Checking' returning id, student_id, title)
+            insert into notices (student_id, type, title, href) select student_id, 'fee', title || ' receipt not accepted', '/fees?focus=' || id from u
+            returning student_id, title")
+        .bind(id).fetch_optional(&app.db).await?;
+    let (student, title) = sent.ok_or(ApiError::missing())?;
     app.push(vec![Message { student, title, href: format!("/fees?focus={id}") }]);
     Ok(StatusCode::NO_CONTENT)
 }

@@ -1,6 +1,6 @@
-// All school money on one screen. Admin only.
+// All school money on one screen. Admin and finance logins only.
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, T, st } from '../../ui/kit';
@@ -8,9 +8,10 @@ import { Loading, Soft, useLoad, niceDay } from '../../ui/teacher';
 import { Appear } from '../../ui/motion';
 import { Wallet, AllClear, Amount, Bars, Donut, rupees, short } from '../../ui/financeArt';
 import { PaySheet, ExpenseSheet, CategorySheet, FeeSheet, StaffSheet, SchoolSheet } from '../../ui/financeSheets';
-import { ask } from '../../ui/pick';
+import { ask, say } from '../../ui/pick';
 import { MONTHS, dayIso } from '../../ui/dates';
 import { staff, today } from '../../staff';
+import { live } from '../../api';
 import { useStore } from '../../store';
 import { C } from '../../ui/theme';
 
@@ -56,7 +57,7 @@ const Entry = ({ p, onPress }) => {
 };
 
 export default function Finance() {
-  const { role, celebrate } = useStore();
+  const { role, celebrate, logout, setDemoRole } = useStore();
   const now = dayIso(today()).slice(0, 7);
   const [month, setMonth] = useState(now);
   const [tab, setTab] = useState('home');
@@ -65,7 +66,21 @@ export default function Finance() {
   const job = useCallback(async () => ({ ...(await staff.finance(month)), month }), [month]);
   const { data, error, busy, load, run } = useLoad(job);
 
-  if (role !== 'admin') return <Redirect href="/teacher" />;
+  if (role !== 'admin' && role !== 'finance') return <Redirect href="/teacher" />;
+  // A finance login has only this screen, so it signs out from here.
+  const only = role === 'finance';
+  const signOut = async () => {
+    if (await ask('Sign out?', 'You will need the password to come back.', 'Sign out')) await (live ? logout() : setDemoRole('student'));
+  };
+  const openReceipt = async (id) => {
+    try {
+      const url = await staff.feeReceipt(id);
+      if (url) await Linking.openURL(url); else say('Demo', 'Receipts open with the school server.');
+    } catch (e) { say('Not opened', e.message); }
+  };
+  const reject = async (d) => {
+    if (await ask('Reject receipt?', `${d.student}, ${d.title}. The fee goes back to due.`, 'Reject')) run(() => staff.rejectReceipt(d.id));
+  };
 
   const close = () => setSheet(null);
   // Save, close the sheet, and show the tick when money moved.
@@ -87,8 +102,13 @@ export default function Finance() {
   const add = tab === 'students' ? ['New fee', () => setSheet({ type: 'fee' })] : tab === 'staff' ? null : ['New expense', () => setSheet({ type: 'expense' })];
 
   return (
-    <Screen title="Finance" back
-      right={<Round icon="qr-code" label="School UPI settings" onPress={() => ready && setSheet({ type: 'school' })} />}
+    <Screen title="Finance" back={!only}
+      right={(
+        <>
+          <Round icon="qr-code" label="School UPI settings" onPress={() => ready && setSheet({ type: 'school' })} />
+          {only && <Round icon="log-out" label="Sign out" onPress={signOut} />}
+        </>
+      )}
       footer={ready && (
         <View style={s.bar}>
           {TABS.map(([id, label, icon]) => (
@@ -167,6 +187,12 @@ export default function Finance() {
                       <T s={11} c={late ? C.bad : C.mute} numberOfLines={1}>{`${d.title} · ${d.status === 'Checking' ? 'Receipt sent' : `${late ? 'Late, ' : ''}${niceDay(d.due_on)}`}`}</T>
                       <T s={14} w="b">{rupees(d.amount)}</T>
                     </View>
+                    {d.status === 'Checking' && (
+                      <>
+                        <Round icon="eye" label={`See receipt of ${d.student}`} onPress={() => openReceipt(d.id)} />
+                        <Round icon="close" label={`Reject receipt of ${d.student}`} color={C.bad} bg="#FCE5E3" onPress={() => reject(d)} />
+                      </>
+                    )}
                     {d.status === 'Due' && <Round icon="notifications" label={`Remind ${d.student}`} onPress={() => save(() => staff.remindFee(d.id), 'Reminder sent', d.student)} />}
                     <Soft title="Collect" onPress={() => setSheet({ type: 'collect', due: d })} />
                   </Card>

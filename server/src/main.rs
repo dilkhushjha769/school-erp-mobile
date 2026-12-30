@@ -110,6 +110,7 @@ async fn main() {
         .route("/finance", get(finance::overview))
         .route("/finance/fees", post(finance::add_fee))
         .route("/finance/fees/{id}/pay", post(finance::collect_fee))
+        .route("/finance/fees/{id}/receipt", get(finance::receipt).delete(finance::reject_receipt))
         .route("/finance/fees/{id}/remind", post(finance::remind))
         .route("/finance/staff/{id}", axum::routing::put(finance::set_staff))
         .route("/finance/staff/{id}/pay", post(finance::pay_staff))
