@@ -1,6 +1,7 @@
 // Teacher panel data. Live: the school server. Demo: sample classes kept in memory.
 import { api, live } from './api';
 import * as data from './data';
+import { dayIso } from './ui/dates';
 import { demoSalary, demoTimetable } from './ui/teacherSchedule';
 
 export const today = () => (live ? new Date() : new Date(data.NOW.year, 11, data.NOW.date));
@@ -30,7 +31,23 @@ let requests = {
 };
 const change = (list, match, patch) => { requests = { ...requests, [list]: requests[list].map((x) => (match(x) ? { ...x, ...patch } : x)) }; };
 const work = {}; // cls -> { homework, quizzes }
-const workOf = (cls) => (work[cls] ??= { homework: [], quizzes: [] });
+const workOf = (cls) => (work[cls] ??= { homework: [], quizzes: [], rules: [] });
+// The demo has no server clock, so due rules are posted when the list is read.
+const isoOf = (d) => dayIso(d);
+const addDays = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); return isoOf(new Date(y, m - 1, d + n)); };
+const postDue = (w) => {
+  const now = new Date();
+  const day = isoOf(today());
+  const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  w.rules = w.rules.flatMap((r) => {
+    if (r.next_on > day || (r.next_on === day && r.at > clock)) return [r];
+    w.homework.unshift({ id: `h${r.id}-${day}`, subject: r.subject, title: r.title, due_on: addDays(day, r.due_days) });
+    if (!r.weekly) return [];
+    let next = r.next_on;
+    while (next <= day) next = addDays(next, 7);
+    return [{ ...r, next_on: next }];
+  });
+};
 const marksOf = {}; // quiz id -> { roll: score }
 const classOfQuiz = (id) => Object.keys(work).find((cls) => work[cls].quizzes.some((q) => q.id === id));
 
@@ -53,7 +70,10 @@ const demo = {
   solveTicket: async (id) => change('tickets', (x) => x.id === id, { status: 'Solved' }),
   verifyFee: async () => {},
   gradeWork: async (student, key, grade) => change('submissions', (x) => x.student_id === student && x.assignment_key === key, { grade }),
-  work: async (cls) => ({
+  addRule: async ({ cls, post_on, ...r }) => { workOf(cls).rules.push({ ...r, next_on: post_on, id: `r${Date.now()}` }); },
+  deleteRule: async (id) => { Object.values(work).forEach((w) => { w.rules = w.rules.filter((r) => r.id !== id); }); },
+  work: async (cls) => (postDue(workOf(cls)), {
+    rules: [...workOf(cls).rules],
     homework: [...workOf(cls).homework],
     quizzes: workOf(cls).quizzes.map((q) => ({ ...q, scored: Object.keys(marksOf[q.id] ?? {}).length })),
   }),
@@ -101,6 +121,8 @@ const real = {
   gradeWork: (student, key, grade) => api.gradeWork(student, key, grade),
   work: (cls) => api.staffWork(cls),
   addHomework: (homework) => api.addHomework(homework),
+  addRule: (rule) => api.addRule(rule),
+  deleteRule: (id) => api.deleteRule(id),
   addQuiz: (quiz) => api.addQuiz(quiz),
   scores: (id) => api.scores(id),
   setScore: (id, roll, score) => api.setScore(id, roll, score),

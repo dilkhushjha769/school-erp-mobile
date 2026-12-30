@@ -175,6 +175,68 @@ pub async fn add_homework(State(app): State<App>, user: User, Json(h): Json<NewH
 }
 
 #[derive(Deserialize)]
+pub struct NewRule { subject: String, title: String, post_on: chrono::NaiveDate, at: String, due_days: i16, weekly: bool, cls: Option<String> }
+
+/// Homework that the server posts by itself, once or every week.
+pub async fn add_rule(State(app): State<App>, user: User, Json(r): Json<NewRule>) -> Result<StatusCode> {
+    user.allow(&STAFF)?;
+    check_work(&r.subject, &r.title)?;
+    let at = chrono::NaiveTime::parse_from_str(&r.at, "%H:%M").map_err(|_| ApiError::bad("Check the time"))?;
+    if !(0..=60).contains(&r.due_days) { return Err(ApiError::bad("Check the due date")); }
+    let today: chrono::NaiveDate = sqlx::query_scalar("select (now() at time zone $1)::date").bind(&app.timezone).fetch_one(&app.db).await?;
+    if r.post_on < today { return Err(ApiError::bad("Choose today or a later day")); }
+    let cls = target_class(&app, &user, r.cls).await?;
+    may_teach(&app, &user, &cls, &r.subject).await?;
+    sqlx::query("insert into homework_rules (teacher_id, cls, subject, title, weekly, next_on, at_time, due_days) values ($1, $2, $3, $4, $5, $6, $7, $8)")
+        .bind(user.id).bind(&cls).bind(&r.subject).bind(r.title.trim()).bind(r.weekly).bind(r.post_on).bind(at).bind(r.due_days)
+        .execute(&app.db).await?;
+    Ok(StatusCode::CREATED)
+}
+
+pub async fn delete_rule(State(app): State<App>, user: User, Path(id): Path<Uuid>) -> Result<StatusCode> {
+    user.allow(&STAFF)?;
+    let (cls, subject): (String, String) = sqlx::query_as("select cls, subject from homework_rules where id = $1")
+        .bind(id).fetch_optional(&app.db).await?.ok_or(ApiError::missing())?;
+    may_teach(&app, &user, &cls, &subject).await?;
+    sqlx::query("delete from homework_rules where id = $1").bind(id).execute(&app.db).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Posts the homework whose time has come and tells the class. It is one statement, so nothing is posted twice.
+/// A weekly rule missed while the server was off is posted once, then waits for its next day.
+/// Rules of a teacher who no longer teaches the class stay unposted.
+async fn post_due(app: &App) -> std::result::Result<(), sqlx::Error> {
+    let sql = r#"with due as (
+          select r.*, (now() at time zone $1)::date as today from homework_rules r join profiles t on t.id = r.teacher_id
+          where r.next_on + r.at_time <= now() at time zone $1
+            and (t.role = 'admin'
+              or exists(select 1 from class_incharge i where i.teacher_id = r.teacher_id and i.cls = r.cls)
+              or exists(select 1 from class_teaching c where c.teacher_id = r.teacher_id and c.cls = r.cls and c.subject = r.subject))
+          for update of r skip locked),
+        posted as (insert into homework (cls, subject, title, due_on)
+          select cls, subject, title, today + due_days::int from due returning id, cls, title),
+        moved as (update homework_rules r set next_on = r.next_on + 7 * ((d.today - r.next_on) / 7 + 1)
+          from due d where r.id = d.id and d.weekly),
+        done as (delete from homework_rules r using due d where r.id = d.id and not d.weekly)
+        insert into notices (student_id, type, title, href)
+        select p.id, 'work', 'New homework: ' || h.title, '/assignments?focus=' || h.id
+        from posted h join profiles p on p.cls = h.cls and p.role = 'student'
+        returning student_id, title, href"#;
+    let sent: Vec<(Uuid, String, String)> = sqlx::query_as(sql).bind(&app.timezone).fetch_all(&app.db).await?;
+    app.push(sent.into_iter().map(|(student, title, href)| Message { student, title, href }).collect());
+    Ok(())
+}
+
+/// Looks for due homework once a minute.
+pub async fn run_rules(app: App) {
+    let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
+    loop {
+        every.tick().await;
+        if let Err(e) = post_due(&app).await { tracing::error!("automatic homework: {e}"); }
+    }
+}
+
+#[derive(Deserialize)]
 pub struct NewQuiz { subject: String, title: String, held_on: chrono::NaiveDate, max: i32, cls: Option<String> }
 
 pub async fn add_quiz(State(app): State<App>, user: User, Json(q): Json<NewQuiz>) -> Result<(StatusCode, Json<Value>)> {
@@ -228,6 +290,9 @@ pub async fn work(State(app): State<App>, user: User, Query(q): Query<ForClass>)
       'homework', coalesce((select json_agg(h) from (
           select id, subject, title, due_on from homework where cls = $1 and ($2 or subject = any($3))
           order by due_on desc limit 50) h), '[]'),
+      'rules', coalesce((select json_agg(r) from (
+          select id, subject, title, weekly, next_on, to_char(at_time, 'HH24:MI') as at, due_days
+          from homework_rules where cls = $1 and ($2 or subject = any($3)) order by next_on, at_time) r), '[]'),
       'quizzes', coalesce((select json_agg(q) from (
           select id, subject, title, held_on, max_score as max,
             (select count(*) from quiz_scores s where s.quiz_id = z.id) as scored

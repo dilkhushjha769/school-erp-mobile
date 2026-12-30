@@ -141,6 +141,8 @@ export const api = {
   gradeWork: (student, key, grade) => sendJson(`/staff/submissions/${student}/${encodeURIComponent(key)}`, 'PATCH', { grade }),
   staffWork: (cls) => call(`/staff/work?cls=${encodeURIComponent(cls ?? '')}`),
   addHomework: (homework) => sendJson('/staff/homework', 'POST', homework),
+  addRule: (rule) => sendJson('/staff/homework/rules', 'POST', rule),
+  deleteRule: (id) => call(`/staff/homework/rules/${id}`, { method: 'DELETE' }),
   addQuiz: (quiz) => sendJson('/staff/quizzes', 'POST', quiz),
   scores: (id) => call(`/staff/quizzes/${id}/scores`),
   setScore: (id, roll, score) => sendJson(`/staff/quizzes/${id}/scores`, 'POST', { roll, score }),

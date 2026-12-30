@@ -59,6 +59,8 @@ async fn main() {
         keys: Arc::default(),
     };
 
+    tokio::spawn(staff::run_rules(app.clone()));
+
     let routes = Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/me", get(attendance::me))
@@ -85,6 +87,8 @@ async fn main() {
         .route("/staff/salary", get(staff::salary))
         .route("/staff/me", patch(staff::update_contact))
         .route("/staff/homework", post(staff::add_homework))
+        .route("/staff/homework/rules", post(staff::add_rule))
+        .route("/staff/homework/rules/{id}", delete(staff::delete_rule))
         .route("/staff/quizzes", post(staff::add_quiz))
         .route("/staff/quizzes/{id}/scores", get(staff::scores).post(staff::set_score))
         .route("/staff/work", get(staff::work))

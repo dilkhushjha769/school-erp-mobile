@@ -93,5 +93,7 @@ Rows inserted directly in SQL do not send a push.
 `supabase/seed_class_8b.sql` adds sample content. Staff can add more through the API (an admin also sends `"cls"`):
 
     POST /staff/homework                 {"subject":"math","title":"Exercise 3.1","due_on":"2027-01-12"}
+    POST /staff/homework/rules           {"subject":"math","title":"Weekly practice","post_on":"2027-01-11","at":"16:00","due_days":2,"weekly":true}
+    DELETE /staff/homework/rules/{id}
     POST /staff/quizzes                  {"subject":"math","title":"Unit quiz","held_on":"2027-01-15","max":20}
     POST /staff/quizzes/{id}/scores      {"roll":"14","score":18}
