@@ -2,14 +2,14 @@ import { useCallback } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, Card, T, st } from '../../../ui/kit';
-import Ring from '../../../ui/Ring';
-import AutoTime from '../../../ui/AutoTime';
-import { C } from '../../../ui/theme';
-import { Loading, Empty, useLoad } from '../../../ui/teacher';
-import { staff, today } from '../../../staff';
-import { dayIso } from '../../../ui/dates';
-import { useStore } from '../../../store';
+import { Screen, Card, T, st } from '../../ui/kit';
+import Ring from '../../ui/Ring';
+import AutoTime from '../../ui/AutoTime';
+import { C } from '../../ui/theme';
+import { Loading, Empty, useLoad } from '../../ui/teacher';
+import { staff, today } from '../../staff';
+import { dayIso } from '../../ui/dates';
+import { useStore } from '../../store';
 
 // The attendance panel: every class at a glance, one tap to open it.
 export default function RollCall() {
@@ -20,7 +20,7 @@ export default function RollCall() {
   const hours = classes.find((c) => c.auto);
 
   return (
-    <Screen title="Attendance">
+    <Screen title="Attendance" back>
       <View style={[st.row, { backgroundColor: C.ink, borderRadius: 20, padding: 18, gap: 14 }]}>
         <Ionicons name="camera" size={30} color={C.bus} />
         <View style={{ flex: 1 }}>

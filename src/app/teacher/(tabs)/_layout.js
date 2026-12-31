@@ -3,7 +3,7 @@ import TabBar from '../../../ui/tabBar';
 import { useStore } from '../../../store';
 
 const tabs = [
-  ['index', 'Home', 'home'], ['rollcall', 'Roll call', 'checkmark-circle'], ['timetable', 'Timetable', 'time'], ['students', 'Students', 'people'],
+  ['index', 'Home', 'home'], ['timetable', 'Timetable', 'time'], ['students', 'Students', 'people'],
   ['work', 'Work', 'book'], ['profile', 'Profile', 'person'],
 ];
 

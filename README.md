@@ -59,7 +59,7 @@ Teachers mark their own classes, today or up to 6 days back, in one of three way
 - **Manual**: "All present", then change the exceptions.
 - **Register photo**: Gemini reads the paper register. Needs `GEMINI_API_KEY` on the server. The photo is sent to Google and not stored by the school server.
 - **Class photo or class camera**: with `GEMINI_API_KEY`, Gemini matches the faces in the picture with students' profile photos. Sure matches are marked present; doubtful ones and students without a photo are left for the teacher. Class pictures are not stored. Children's photos go to Google, so use a paid Gemini key and get parents' written consent first.
-- **Automatic attendance**: an admin sets the hours (default 09:00 to 11:00) in the Attendance tab. The camera takes 10 pictures spread over them; a student seen in 2 or more is marked present, and the teacher checks the rest. If the camera was off, it catches up for up to 3 hours after the end.
+- **Automatic attendance**: an admin sets the hours (default 09:00 to 11:00) under Attendance on the teacher home. The camera takes 10 pictures spread over them; a student seen in 2 or more is marked present, and the teacher checks the rest. If the camera was off, it catches up for up to 3 hours after the end.
 - **Live view**: the in-charge teacher can watch the class camera from a phone on the school Wi-Fi.
 - **Camera**, on demand or at a fixed time: needs `CAMERA_KEY` on the server and the program in [`bridge/`](bridge/README.md) on a school computer.
 
