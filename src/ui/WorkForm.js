@@ -77,21 +77,22 @@ export default function WorkForm({ quiz, cls, subjects: given, batches, picked, 
               <Ionicons name="close" size={24} color={C.ink} />
             </Pressable>
           </View>
+          {batches?.length > 1 && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16, paddingBottom: 14 }}>
+              {batches.map((b) => {
+                const on = chosen.includes(b.cls);
+                return (
+                  <Pressable key={b.cls} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => toggleBatch(b.cls)}
+                    style={{ flexGrow: 1, flexBasis: '30%', height: 48, borderRadius: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+                      borderWidth: 1.5, borderColor: on ? C.primary : C.line, backgroundColor: on ? C.soft : C.card }}>
+                    <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={on ? C.primary : C.mute} />
+                    <T s={13} w="m" c={on ? C.primary : C.mute}>{b.cls}</T>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, paddingHorizontal: 16, paddingBottom: 12 }}>
-            {batches?.length > 1 && (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {batches.map((b) => {
-                  const on = chosen.includes(b.cls);
-                  return (
-                    <Pressable key={b.cls} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => toggleBatch(b.cls)}
-                      style={[st.chip, { flexDirection: 'row', gap: 6, backgroundColor: on ? C.ink : C.bg }]}>
-                      <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={16} color={on ? C.bus : C.mute} />
-                      <T s={13} w="m" c={on ? '#fff' : C.mute}>{b.cls}</T>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
             <Chips items={names} value={subject && SUBJECTS[subject].name} onChange={(n) => setSubject(subjects[names.indexOf(n)])} />
             <TextInput style={input} value={title} onChangeText={setTitle} maxLength={100} placeholder="Title" placeholderTextColor={C.mute} accessibilityLabel="Title" />
             {!quiz && (file ? (

@@ -2,9 +2,10 @@ import { View, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Screen, Card, T, Section, Badge, st } from '../../ui/kit';
-import { C, SUBJECTS } from '../../ui/theme';
+import { C } from '../../ui/theme';
 import { NOW, timetable } from '../../data';
 import Avatar from '../../ui/Avatar';
+import ClassBanner from '../../ui/ClassBanner';
 import StudentIcon from '../../ui/studentArt';
 import { useStore } from '../../store';
 
@@ -43,26 +44,7 @@ export default function Home() {
         </Pressable>
       </View>
 
-      {now && (
-        <Card style={{ backgroundColor: C.ink }} onPress={() => router.push('/timetable')}>
-          <View style={st.row}>
-            <Badge subject={now.subject} size={52} />
-            <View style={{ flex: 1 }}>
-              <T s={22} w="b" c="#fff">{SUBJECTS[now.subject].name}</T>
-              <T s={13} c="#C5CAE8">{`${now.room}, till ${now.end}`}</T>
-            </View>
-            <View style={s.pill}><T s={12} w="b">{`${mins(now.end) - NOW.minutes} min left`}</T></View>
-          </View>
-          {/* Day rail: the whole school day at a glance */}
-          <View style={s.rail}>
-            {today.map((p) => (
-              <View key={p.start} style={{ flex: mins(p.end) - mins(p.start), height: p === now ? 10 : 6, borderRadius: 5,
-                backgroundColor: p === now ? C.bus : mins(p.end) <= NOW.minutes ? '#8C95D6' : '#343E73' }} />
-            ))}
-          </View>
-          {next && <T s={12} c="#C5CAE8">{`Next: ${SUBJECTS[next.subject].name} at ${next.start}`}</T>}
-        </Card>
-      )}
+      {now && <ClassBanner now={now} next={next} day={today} minutes={NOW.minutes} mins={mins} onPress={() => router.push('/timetable')} />}
 
       <Card style={[st.row, { backgroundColor: C.bus }]} onPress={() => router.push('/bus')}>
         <Ionicons name="bus" size={28} color={C.ink} />
@@ -76,7 +58,7 @@ export default function Home() {
       <View style={s.grid}>
         {links.map(([label, icon, href]) => (
           <Pressable key={href} accessibilityRole="button" style={({ pressed }) => [s.tile, pressed && { opacity: 0.5 }]} onPress={() => router.push(href)}>
-            <StudentIcon name={icon} />
+            <View style={s.box}><StudentIcon name={icon} size={46} /></View>
             <T s={12} style={{ textAlign: 'center', lineHeight: 17 }}>{label}</T>
           </Pressable>
         ))}
@@ -114,8 +96,7 @@ export default function Home() {
 const s = StyleSheet.create({
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' },
   count: { position: 'absolute', top: 4, right: 4, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center' },
-  pill: { backgroundColor: C.bus, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5 },
-  rail: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 16, marginBottom: 10 },
+  box: { width: 68, height: 68, borderRadius: 22, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14, paddingVertical: 6 },
   tile: { alignItems: 'center', gap: 8, width: '24%', minHeight: 80 },
 });
