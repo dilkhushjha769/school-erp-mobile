@@ -144,6 +144,8 @@ pub async fn add_task(State(app): State<App>, user: User, Json(t): Json<Task>) -
     user.allow(&STAFF)?;
     if !["repair", "buy", "service", "other"].contains(&t.kind.as_str()) { return Err(ApiError::bad("Choose the kind of work")); }
     if !["Low", "Normal", "Urgent"].contains(&t.priority.as_str()) { return Err(ApiError::bad("Choose how urgent it is")); }
+    // Ordering and servicing are office work; the app hiding the buttons is not enough.
+    if user.role != "admin" && !["repair", "other"].contains(&t.kind.as_str()) { return Err(ApiError(StatusCode::FORBIDDEN, "Only the office can do this")); }
     let title = name(&t.title, 80)?;
     let qty = range(t.qty, 1, 1000)?;
     let mut tx = app.db.begin().await?;

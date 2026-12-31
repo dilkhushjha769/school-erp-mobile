@@ -102,6 +102,13 @@ pub async fn remove_document(State(app): State<App>, user: User, Path(kind): Pat
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Stops one account from filling the storage with uploads.
+async fn daily_limit(app: &App, sql: &'static str, student: Uuid) -> Result<()> {
+    let sent: i64 = sqlx::query_scalar(sql).bind(student).fetch_one(&app.db).await?;
+    if sent >= 10 { return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "Too many today. Please try again tomorrow.")); }
+    Ok(())
+}
+
 pub async fn add_leave(State(app): State<App>, user: User, form: Multipart) -> Result<(StatusCode, Json<Value>)> {
     user.student()?;
     let mut form = read_form(form).await?;
@@ -111,6 +118,7 @@ pub async fn add_leave(State(app): State<App>, user: User, form: Multipart) -> R
     if !["Sick", "Family", "Function", "Other"].contains(&reason.as_str()) || to < from || (to - from).num_days() > 60 {
         return Err(ApiError::bad("Check the reason and dates"));
     }
+    daily_limit(&app, "select count(*) from leaves where student_id = $1 and created_at > now() - interval '1 day'", user.id).await?;
     let file = app.put(user.id, "leaves", &mut form).await?;
     let id: Uuid = sqlx::query_scalar("insert into leaves (student_id, reason, from_date, to_date, file_path, file_name)
                                        values ($1, $2, $3, $4, $5, $6) returning id")
@@ -131,6 +139,7 @@ pub async fn add_ticket(State(app): State<App>, user: User, form: Multipart) -> 
         _ => false,
     };
     if !ok { return Err(ApiError::bad("Please fill in the form")); }
+    daily_limit(&app, "select count(*) from tickets where student_id = $1 and created_at > now() - interval '1 day'", user.id).await?;
     let file = app.put(user.id, "tickets", &mut form).await?;
     let id: Uuid = sqlx::query_scalar("insert into tickets (student_id, kind, topic, mood, body, file_path, file_name)
                                        values ($1, $2, $3, $4, $5, $6, $7) returning id")

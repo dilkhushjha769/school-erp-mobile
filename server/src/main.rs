@@ -42,6 +42,16 @@ fn optional(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
 }
 
+/// Answers hold personal data: no phone, browser or proxy should keep a copy.
+async fn private(mut response: axum::response::Response) -> axum::response::Response {
+    use axum::http::{header, HeaderValue};
+    let headers = response.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    response
+}
+
 #[tokio::main]
 async fn main() {
     tracing_subscriber::fmt().with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into())).init();
@@ -143,6 +153,7 @@ async fn main() {
         .route("/inventory/tasks", post(inventory::add_task))
         .route("/inventory/tasks/{id}", patch(inventory::move_task).delete(inventory::remove_task))
         .layer(DefaultBodyLimit::max(files::MAX_BYTES + 64 * 1024))
+        .layer(axum::middleware::map_response(private))
         .layer(CompressionLayer::new())
         .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(60)))
         // Tokens travel in a header, not cookies, so any origin is safe to allow.

@@ -8,6 +8,13 @@ const SUPABASE = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY; // publishable key, safe to ship
 export const live = !!(API && SUPABASE && KEY);
 
+// Passwords and school records travel only over https. Plain http is for a server on the same Wi-Fi.
+const LOCAL = /^http:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|[\w-]+\.local[:/])/;
+const safe = (url) => {
+  if (url.startsWith('https://') || LOCAL.test(`${url}/`)) return url;
+  throw new Error('This server address is not secure. It must start with https://');
+};
+
 const web = Platform.OS === 'web';
 const vault = {
   get: async () => (web ? globalThis.localStorage?.getItem('session') : SecureStore.getItemAsync('session')),
@@ -26,7 +33,7 @@ let onSignedOut = () => {};
 export const onSignOut = (fn) => { onSignedOut = fn; };
 
 async function grant(type, body) {
-  const r = await fetch(`${SUPABASE}/auth/v1/token?grant_type=${type}`, {
+  const r = await fetch(safe(`${SUPABASE}/auth/v1/token?grant_type=${type}`), {
     method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify(body),
   });
   if (!r.ok) {
@@ -53,6 +60,10 @@ const refresh = () => (refreshing ??= (async () => {
 export const restore = () => refresh();
 export const signIn = (email, password) => grant('password', { email, password });
 export async function signOut() {
+  // End the session on the server too, so a copied token stops working. Offline still signs out here.
+  if (session) {
+    fetch(`${SUPABASE}/auth/v1/logout?scope=local`, { method: 'POST', headers: { apikey: KEY, authorization: `Bearer ${session.token}` } }).catch(() => {});
+  }
   session = null;
   await vault.clear();
   onSignedOut();
@@ -79,6 +90,7 @@ const send = (method, url, headers, body) => new Promise((resolve, reject) => {
 });
 
 async function call(path, { method = 'GET', body, type } = {}) {
+  safe(API);
   if (!session || Date.now() > session.until) {
     if (!(await refresh())) throw new Error('Please sign in again');
   }
