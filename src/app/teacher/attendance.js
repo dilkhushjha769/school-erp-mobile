@@ -14,9 +14,9 @@ import { useStore } from '../../store';
 
 // One colour and one icon per mark, used everywhere on this screen.
 const LOOK = {
-  P: { label: 'Present', icon: 'checkmark', color: C.good, soft: '#E6F5EE' },
-  L: { label: 'Late', icon: 'time', color: C.warn, soft: '#FFF3DF' },
-  A: { label: 'Absent', icon: 'close', color: C.bad, soft: '#FCEBEA' },
+  P: { label: 'Present', color: C.good, soft: '#E6F5EE' },
+  L: { label: 'Late', color: C.warn, soft: '#FFF3DF' },
+  A: { label: 'Absent', color: C.bad, soft: '#FCEBEA' },
 };
 // Each tap moves to the next mark.
 const NEXT = { undefined: 'P', P: 'A', A: 'L', L: 'P' };
@@ -256,13 +256,13 @@ export default function MarkAttendance() {
                   <Ionicons name="camera-outline" size={20} color={C.primary} />
                 </Pressable>
               )}
-              {['P', 'L', 'A'].map((k) => {
+              {['P', 'A', 'L'].map((k) => {
                 const on = marks[s.id] === k;
                 return (
                   <Pressable key={k} accessibilityRole="button" accessibilityLabel={`${s.name} ${LOOK[k].label}`} accessibilityState={{ selected: on }}
                     disabled={!!busy} onPress={() => put(s.id, k)}
                     style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? LOOK[k].color : LOOK[k].soft }}>
-                    <Ionicons name={LOOK[k].icon} size={22} color={on ? '#fff' : LOOK[k].color} />
+                    <T s={17} w="b" c={on ? '#fff' : LOOK[k].color}>{k}</T>
                   </Pressable>
                 );
               })}
@@ -281,7 +281,7 @@ export default function MarkAttendance() {
                       <Avatar profile={s} size={48} color={look.color} />
                     </View>
                     <View style={{ position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: look.color, borderWidth: 2, borderColor: '#fff' }}>
-                      <Ionicons name={look.icon} size={12} color="#fff" />
+                      <T s={11} w="b" c="#fff">{marks[s.id]}</T>
                     </View>
                   </View>
                   <T s={12} numberOfLines={1}>{s.name.split(' ')[0]}</T>
