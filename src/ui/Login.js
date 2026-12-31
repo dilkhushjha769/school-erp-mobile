@@ -11,6 +11,15 @@ import { SCHOOL_NAME } from '../data';
 
 const native = Platform.OS !== 'web';
 
+// Browsers paint a square blue box over a saved email or password. Keep the field's own colour.
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  const css = document.createElement('style');
+  css.textContent = `input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px ${C.card} inset; -webkit-text-fill-color: ${C.ink}; caret-color: ${C.ink};
+    border-radius: 10px; transition: background-color 9999s; }`;
+  document.head.appendChild(css);
+}
+
 function Field({ icon, label, right, ...p }) {
   const [on, setOn] = useState(false);
   return (
@@ -101,7 +110,7 @@ const s = StyleSheet.create({
   sky: { backgroundColor: C.ink, gap: 8, paddingBottom: 16 },
   panel: { flexGrow: 1, backgroundColor: C.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, marginTop: -16, padding: 24, gap: 16 },
   field: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 56, borderRadius: 18, backgroundColor: C.card, paddingHorizontal: 16, borderWidth: 1.5, borderColor: C.line },
-  fieldOn: { borderColor: C.primary },
-  input: { flex: 1, minWidth: 0, height: '100%', fontFamily: F.r, fontSize: 15, color: C.ink, outlineWidth: 0 },
+  fieldOn: { borderColor: C.primary, boxShadow: `0 0 0 4px ${C.soft}` },
+  input: { flex: 1, minWidth: 0, height: '100%', fontFamily: F.r, fontSize: 15, color: C.ink, borderRadius: 10, outlineStyle: 'none' },
   error: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FCE5E3', borderRadius: 14, padding: 12 },
 });
