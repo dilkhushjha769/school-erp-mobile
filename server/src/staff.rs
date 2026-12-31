@@ -397,7 +397,28 @@ pub async fn salary(State(app): State<App>, user: User) -> Result<Json<Value>> {
 #[derive(Deserialize)]
 pub struct StaffContact { phone: String }
 
-/// The only detail staff change themselves. Name, employee ID and salary belong to the school.
+/// Where the school sends this teacher's salary.
+pub async fn upi(State(app): State<App>, user: User) -> Result<Json<Value>> {
+    user.allow(&["teacher"])?;
+    let id: Option<String> = sqlx::query_scalar("select upi_id from staff_pay where teacher_id = $1")
+        .bind(user.id).fetch_optional(&app.db).await?;
+    Ok(Json(serde_json::json!({ "upi_id": id.unwrap_or_default() })))
+}
+
+#[derive(Deserialize)]
+pub struct Upi { upi_id: String }
+
+/// The teacher adds or changes their own UPI ID. The salary amount is left to the finance office.
+pub async fn set_upi(State(app): State<App>, user: User, Json(u): Json<Upi>) -> Result<StatusCode> {
+    user.allow(&["teacher"])?;
+    let id = u.upi_id.trim();
+    if !crate::finance::valid_upi(id) { return Err(ApiError::bad("Check the UPI ID")); }
+    sqlx::query("insert into staff_pay (teacher_id, upi_id) values ($1, $2) on conflict (teacher_id) do update set upi_id = excluded.upi_id")
+        .bind(user.id).bind(id).execute(&app.db).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The other details staff change themselves. Name, employee ID and salary belong to the school.
 pub async fn update_contact(State(app): State<App>, user: User, Json(c): Json<StaffContact>) -> Result<StatusCode> {
     user.allow(&STAFF)?;
     let phone = c.phone.trim();

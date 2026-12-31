@@ -1,16 +1,42 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, Card, T, Section, st } from '../../ui/kit';
+import { Screen, Card, T, Section, Button, st } from '../../ui/kit';
 import { C } from '../../ui/theme';
-import { Loading, Empty, useLoad, niceDay } from '../../ui/teacher';
-import { MONTHS } from '../../ui/dates';
+import { Loading, Empty, Soft, input, useLoad, niceDay } from '../../ui/teacher';
+import { money, net, monthName, validUpi } from '../../ui/salary';
 import { staff } from '../../staff';
+import { useStore } from '../../store';
 
-const money = (n) => `₹${n.toLocaleString('en-IN')}`;
-const sum = (rows) => rows.reduce((a, [, v]) => a + Number(v), 0);
-const net = (s) => sum(s.earnings) - sum(s.deductions);
-const monthName = (iso) => `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+// Where the school sends the salary. Only the teacher and the finance office see it.
+function Upi() {
+  const { data, error, busy, run } = useLoad(staff.upi);
+  const [text, setText] = useState(null); // null while not editing
+  if (!data) return error ? <Card><T c={C.bad}>{error}</T></Card> : null;
+  const value = (text ?? '').trim();
+  const save = async () => {
+    if (await run(() => staff.saveUpi(value))) setText(null);
+  };
+  return (
+    <Card style={{ gap: 10 }}>
+      <View style={st.row}>
+        <Ionicons name="wallet-outline" size={24} color={C.primary} />
+        <View style={{ flex: 1 }}>
+          <T s={12} c={C.mute}>My UPI ID</T>
+          <T w="b" numberOfLines={1}>{data.upi_id || 'Not added'}</T>
+        </View>
+        {text === null && <Soft title={data.upi_id ? 'Change' : 'Add'} onPress={() => setText(data.upi_id)} />}
+      </View>
+      {text !== null && (
+        <>
+          <TextInput value={text} onChangeText={setText} autoCapitalize="none" autoCorrect={false} autoFocus maxLength={80}
+            placeholder="name@bank" placeholderTextColor={C.mute} accessibilityLabel="UPI ID" style={input} />
+          <Button title="Save" disabled={busy || !validUpi(value)} onPress={save} />
+        </>
+      )}
+    </Card>
+  );
+}
 
 const Pay = ({ title, rows, color }) => (
   <>
@@ -29,10 +55,12 @@ const Pay = ({ title, rows, color }) => (
 export default function TeacherSalary() {
   const { data, error, load } = useLoad(staff.salary);
   const [month, setMonth] = useState(null);
+  const { role } = useStore();
   const slip = data?.find((s) => s.month === month) ?? data?.[0];
 
   return (
     <Screen title="Salary" back>
+      {role !== 'admin' && <Upi />}
       <Loading data={data} error={error} onRetry={load} />
       {data && !slip && <Empty text="No salary slips yet." />}
       {slip && (

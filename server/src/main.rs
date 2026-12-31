@@ -99,6 +99,7 @@ async fn main() {
         .route("/staff/timetable", get(staff::timetable))
         .route("/staff/salary", get(staff::salary))
         .route("/staff/me", patch(staff::update_contact))
+        .route("/staff/me/upi", get(staff::upi).put(staff::set_upi))
         .route("/staff/homework", post(staff::add_homework))
         .route("/staff/homework/rules", post(staff::add_rule))
         .route("/homework/{id}/file", get(staff::homework_file))

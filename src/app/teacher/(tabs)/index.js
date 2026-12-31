@@ -15,6 +15,7 @@ import { live } from '../../../api';
 import { busData } from '../../../busData';
 import { staff, today } from '../../../staff';
 import { dayIso } from '../../../ui/dates';
+import { money, net, monthName } from '../../../ui/salary';
 import { dayPlan, toMins } from '../../../ui/teacherSchedule';
 import { useStore } from '../../../store';
 
@@ -28,6 +29,9 @@ export default function TeacherHome() {
   const { data: inbox, busy, run } = useLoad(staff.inbox);
   const { data: rows } = useLoad(staff.timetable);
   const { data: skips } = useLoad(busData.all);
+  const { data: slips } = useLoad(staff.salary);
+  const { data: upi } = useLoad(staff.upi);
+  const slip = slips?.[0];
   // Redraw each half minute, so the running class and its time left stay right.
   const [, setTick] = useState(0);
   useFocusEffect(useCallback(() => {
@@ -143,6 +147,25 @@ export default function TeacherHome() {
           </Appear>
         );
       })}
+
+      {role !== 'admin' && slips && (
+        <Card style={{ gap: 10 }} onPress={() => router.push('/teacher/salary')}>
+          <View style={[st.row, { gap: 14 }]}>
+            <Picture name="salary" size={28} color={C.primary} />
+            <View style={{ flex: 1 }}>
+              <T s={12} c={C.mute}>{slip ? `Salary · ${monthName(slip.month)}` : 'Salary'}</T>
+              <T s={22} w="b">{slip ? money(net(slip)) : 'No slip yet'}</T>
+            </View>
+            {slip && <T s={13} w="b" c={slip.paid_on ? C.good : C.warn}>{slip.paid_on ? 'Paid' : 'Not paid'}</T>}
+            <Ionicons name="chevron-forward" size={18} color={C.mute} />
+          </View>
+          {upi && !upi.upi_id && (
+            <View style={{ backgroundColor: C.soft, borderRadius: 12, padding: 10, alignItems: 'center' }}>
+              <T s={13} w="m" c={C.primary}>Add your UPI ID to get paid online</T>
+            </View>
+          )}
+        </Card>
+      )}
 
       {leaves.slice(0, 2).map((l) => (
         <Card key={l.id} style={st.row}>

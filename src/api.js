@@ -119,6 +119,8 @@ export const api = {
   staffStudent: (id) => call(`/staff/students/${id}`),
   timetable: () => call('/staff/timetable'),
   salary: () => call('/staff/salary'),
+  upi: () => call('/staff/me/upi'),
+  saveUpi: (upi_id) => sendJson('/staff/me/upi', 'PUT', { upi_id }),
   announcements: () => call('/staff/notices'),
   saveStaffContact: (phone) => sendJson('/staff/me', 'PATCH', { phone }),
   roster: (cls, date) => call(`/staff/attendance?cls=${encodeURIComponent(cls)}&date=${date}`),

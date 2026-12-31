@@ -23,6 +23,7 @@ let demoCameras = [
 const sample = (cls) => rosters[cls].map((s, i) => ({ student_id: s.id, status: i === 2 ? 'A' : 'P' }));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const demoPhotos = {};
+let demoUpi = '';
 // A sample result: one not seen, one to double-check, one without a photo.
 const demoScan = (cls) => {
   const ids = rosters[cls].map((s) => s.id);
@@ -66,6 +67,8 @@ const demo = {
   ...financeDemo,
   timetable: async () => demoTimetable,
   salary: async () => demoSalary,
+  upi: async () => ({ upi_id: demoUpi }),
+  saveUpi: async (id) => { demoUpi = id; },
   announcements: async () => [...sent],
   student: async (id) => {
     const s = Object.entries(rosters).flatMap(([cls, list]) => list.map((x) => ({ ...x, cls }))).find((x) => x.id === id);
@@ -149,6 +152,8 @@ const real = {
   saveSchool: (school) => api.saveSchool(school),
   timetable: () => api.timetable(),
   salary: () => api.salary(),
+  upi: () => api.upi(),
+  saveUpi: (id) => api.saveUpi(id),
   announcements: () => api.announcements(),
   student: (id) => api.staffStudent(id),
   inbox: () => api.inbox(),

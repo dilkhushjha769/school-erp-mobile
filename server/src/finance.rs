@@ -25,7 +25,7 @@ fn first_day(month: &str) -> Result<NaiveDate> {
     NaiveDate::parse_from_str(&format!("{month}-01"), "%Y-%m-%d").map_err(|_| ApiError::bad("Unknown month"))
 }
 
-fn valid_upi(v: &str) -> bool {
+pub fn valid_upi(v: &str) -> bool {
     v.is_empty() || (v.len() <= 80 && v.matches('@').count() == 1 && !v.starts_with('@') && !v.ends_with('@')
         && v.chars().all(|c| c.is_ascii_alphanumeric() || "@.-_".contains(c)))
 }
