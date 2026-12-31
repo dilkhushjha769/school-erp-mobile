@@ -21,6 +21,14 @@ let demoCameras = [
 ];
 const sample = (cls) => rosters[cls].map((s, i) => ({ student_id: s.id, status: i === 2 ? 'A' : 'P' }));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const demoPhotos = {};
+// A sample result: one not seen, one to double-check, one without a photo.
+const demoScan = (cls) => {
+  const ids = rosters[cls].map((s) => s.id);
+  const last = ids.length - 1;
+  const none = demoPhotos[ids[last]] ? [] : [ids[last]];
+  return { present: ids.filter((id, i) => i !== 2 && i !== 4 && !none.includes(id)), unsure: ids.slice(4, 5), no_photo: none, faces: ids.length - 1 };
+};
 
 // Sample requests and class work for the demo. They last until the app restarts.
 let requests = {
@@ -91,7 +99,7 @@ const demo = {
     const marks = Object.values(sheets[`${cls}|${date}`] ?? {});
     return { cls, ...teaching[cls], auto: times[cls], students: list.length, marked: marks.length, present: marks.filter((v) => v !== 'A').length };
   }),
-  roster: async (cls, date) => ({ auto: times[cls], students: (rosters[cls] ?? []).map((s) => ({ ...s, status: sheets[`${cls}|${date}`]?.[s.id] })) }),
+  roster: async (cls, date) => ({ auto: times[cls], students: (rosters[cls] ?? []).map((s) => ({ ...s, photo: demoPhotos[s.id], has_photo: !!demoPhotos[s.id], status: sheets[`${cls}|${date}`]?.[s.id] })) }),
   schedule: async (cls, time) => { times[cls] = time; },
   live: async () => ({ urls: [] }),
   cameras: async () => ({ cameras: [...demoCameras], classes: Object.keys(rosters) }),
@@ -108,7 +116,9 @@ const demo = {
   deleteCamera: async (id) => { demoCameras = demoCameras.filter((c) => c.id !== id); },
   save: async ({ cls, date, marks }) => { sheets[`${cls}|${date}`] = Object.fromEntries(marks.map((m) => [m.student_id, m.status])); },
   register: async (cls) => { await wait(900); return sample(cls); },
-  camera: async (cls) => { await wait(1800); return { present: sample(cls).filter((m) => m.status === 'P').map((m) => m.student_id), faces: rosters[cls].length - 1 }; },
+  camera: async (cls) => { await wait(1800); return demoScan(cls); },
+  classPhoto: async (cls) => { await wait(1200); return demoScan(cls); },
+  addPhoto: async (id, file) => { demoPhotos[id] = file.uri; },
 };
 
 const real = {
@@ -155,6 +165,8 @@ const real = {
   deleteCamera: (id) => api.deleteCamera(id),
   save: (sheet) => api.saveAttendance(sheet),
   register: async (cls, date, file) => (await api.readRegister(cls, date, file)).marks,
+  classPhoto: (cls, date, file) => api.classPhoto(cls, date, file),
+  addPhoto: (id, file) => api.addStudentPhoto(id, file),
   // Ask for a reading, then wait for the school computer to answer. `alive` stops the wait when the screen closes.
   camera: async (cls, alive) => {
     const { id } = await api.cameraStart(cls);

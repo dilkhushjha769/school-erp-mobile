@@ -2,6 +2,7 @@ mod attendance;
 mod auth;
 mod bus;
 mod error;
+mod faces;
 mod files;
 mod finance;
 mod push;
@@ -72,6 +73,8 @@ async fn main() {
         .route("/staff/attendance/schedule", axum::routing::put(attendance::set_schedule))
         .route("/staff/attendance/live", get(attendance::live))
         .route("/staff/attendance/register", post(attendance::read_register))
+        .route("/staff/attendance/photo", post(faces::from_phone))
+        .route("/staff/students/{id}/photo", post(faces::add_photo))
         .route("/staff/attendance/camera", post(attendance::camera_start))
         .route("/staff/attendance/camera/{id}", get(attendance::camera_status))
         .route("/staff/cameras", get(attendance::list_cameras).post(attendance::add_camera))

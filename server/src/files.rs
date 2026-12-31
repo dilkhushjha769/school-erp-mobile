@@ -74,6 +74,11 @@ impl App {
         Ok(Some(Stored { path, name }))
     }
 
+    pub async fn download(&self, path: &str) -> Result<Vec<u8>> {
+        let got = self.storage(reqwest::Method::GET, &format!("{BUCKET}/{path}")).send().await?.error_for_status()?;
+        Ok(got.bytes().await?.to_vec())
+    }
+
     /// Best effort: a leftover file is harmless, a failed request for the student is not.
     pub async fn remove(&self, path: Option<String>) {
         if let Some(path) = path {

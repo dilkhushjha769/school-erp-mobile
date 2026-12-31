@@ -124,6 +124,8 @@ export const api = {
   roster: (cls, date) => call(`/staff/attendance?cls=${encodeURIComponent(cls)}&date=${date}`),
   saveAttendance: (sheet) => sendJson('/staff/attendance', 'PUT', sheet),
   readRegister: (cls, date, file) => post('/staff/attendance/register', { cls, date }, file),
+  classPhoto: (cls, date, file) => post('/staff/attendance/photo', { cls, date }, file),
+  addStudentPhoto: (id, file) => post(`/staff/students/${id}/photo`, {}, file),
   setSchedule: (cls, time) => sendJson('/staff/attendance/schedule', 'PUT', { cls, time }),
   liveCamera: (cls) => call(`/staff/attendance/live?cls=${encodeURIComponent(cls)}`),
   cameraStart: (cls) => sendJson('/staff/attendance/camera', 'POST', { cls }),

@@ -26,6 +26,14 @@ If Windows asks about the firewall, press **Allow** (on private networks).
 Run `python setup_camera.py` again to add another class.
 
 ## 4. Student photos
+
+**With `GEMINI_API_KEY` on the school server (recommended):** nothing to do on this computer. The server matches
+each class picture with the students' profile photos. A student without one is listed in the app, and the
+teacher can add it there. The class picture and the profile photos are sent to Google, so use a paid Gemini
+key (free-tier data may be used by Google) and get parents' written permission first.
+
+**Without it**, faces are matched on this computer:
+
 One clear photo per student, named by roll number, in `faces/Class 8 B/` (`14.jpg`).
 Several photos: make a folder `faces/Class 8 B/14/`.
 

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Camera attendance bridge. Runs on a computer inside the school, on the same network as the cameras.
 
-The cameras are never opened to the internet, and raw student face photos never leave this computer
-unless optional Gemini AI classroom QA verification is explicitly enabled.
+The cameras are never opened to the internet. If the school server has a GEMINI_API_KEY, the class
+picture is sent to it and matched with the students' profile photos by Google Gemini. Otherwise faces
+are matched on this computer, from the photos in faces/.
 
     python camera_bridge.py                      wait for teachers & serve live view
     python camera_bridge.py --test "Class 8 B"   test accuracy now; saves test.jpg with boxes & scores
 """
 import argparse
+import base64
 import json
 import logging
 import os
@@ -301,6 +303,34 @@ def scan(engine, cfg, cls, draw=False, *, release_when_done=False, gemini=None, 
     return meta
 
 
+def class_pictures(cfg, cls):
+    """The sharpest picture from each camera (two at most), for the school server to match faces."""
+    sources = cfg["cameras"][cls]
+    sources = sources if isinstance(sources, list) else [sources]
+    settings = live._extract_settings(cfg)
+    pictures = []
+    for n, source in enumerate(sources[:2], 1):
+        try:
+            best = max(
+                (i for i in frames(source, 6, 2.5, settings=settings) if i is not None),
+                key=frame_sharpness, default=None,
+            )
+        except Exception as e:
+            log.warning("camera_index=%d event=picture_error error=%s", n, type(e).__name__)
+            continue
+        if best is None:
+            continue
+        scale = 2560 / max(best.shape[:2])
+        if scale < 1:
+            best = cv2.resize(best, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        ok, jpeg = cv2.imencode(".jpg", best, [cv2.IMWRITE_JPEG_QUALITY, 85])
+        if ok:
+            pictures.append(base64.b64encode(jpeg.tobytes()).decode())
+    if not pictures:
+        raise RuntimeError("Camera not reachable. Check its power and address.")
+    return pictures
+
+
 def sync_cameras(api, headers, cfg, fallback):
     try:
         r = requests.get(f"{api}/camera/config", headers=headers, timeout=10)
@@ -346,9 +376,13 @@ def serve(make_engine, cfg):
             local.engine = make_engine()
         return local.engine
 
-    def read(cls, job):
+    def read(cls, job, send_picture):
         log.info("reading %s", cls)
         try:
+            if send_picture:
+                payload = {"images": class_pictures(cfg, cls)}
+                post(cls, job, payload)
+                return
             result = scan(get_local_engine(), cfg, cls, gemini=gemini)
             log.info(
                 "%s: recognised %d/%d enrolled (%d faces, %dms, engine=%s)",
@@ -359,8 +393,12 @@ def serve(make_engine, cfg):
         except Exception as e:
             payload = {"error": str(e) if isinstance(e, RuntimeError) else "The camera program had a problem."}
             log.warning("%s failed: %s", cls, payload["error"])
+        post(cls, job, payload)
+
+    def post(cls, job, payload):
         try:
-            requests.post(f"{api}/camera/jobs/{job}", json=payload, headers=headers, timeout=15).raise_for_status()
+            # Matching faces on the server can take up to a minute.
+            requests.post(f"{api}/camera/jobs/{job}", json=payload, headers=headers, timeout=70).raise_for_status()
         except requests.RequestException as e:
             log.warning("%s: could not send the result (%s)", cls, type(e).__name__)
 
@@ -425,9 +463,10 @@ def serve(make_engine, cfg):
                     if r.status_code == 401:
                         sys.exit('Wrong "key". It must match CAMERA_KEY on the server.')
                     r.raise_for_status()
-                    job = r.json().get("id")
+                    answer = r.json()
+                    job = answer.get("id")
                     if job:
-                        running[cls] = pool.submit(read, cls, job)
+                        running[cls] = pool.submit(read, cls, job, bool(answer.get("picture")))
                 except requests.RequestException as e:
                     log.warning("Cannot reach the school server (%s). Trying again.", type(e).__name__)
                     time.sleep(5)
