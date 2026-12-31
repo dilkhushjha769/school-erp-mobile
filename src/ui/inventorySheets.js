@@ -8,6 +8,7 @@ import { Sheet } from './financeSheets';
 import { dayIso } from './dates';
 import { today } from '../staff';
 import { C } from './theme';
+import ItemIcon from './inventoryIcons';
 
 const num = (v) => Number(v.replace(/\D/g, '').slice(0, 5)) || 0;
 
@@ -39,29 +40,77 @@ export function StockSheet({ room, item, row, onClose, save }) {
   );
 }
 
-const KINDS = { Repair: 'repair', Buy: 'buy', Service: 'service', Other: 'other' };
+const KINDS = { Repair: 'repair', Buy: 'buy', Service: 'service' };
+const VERB = { Repair: 'to repair', Buy: 'to buy', Service: 'to service' };
 
-// A teacher reports repairs and other problems; only the office orders or services.
+const Pick = ({ icon, label, onPress }) => (
+  <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.pick, pressed && { opacity: 0.6 }]}>
+    <ItemIcon name={icon} size={52} />
+    <T s={11} c={C.ink} numberOfLines={2} style={{ textAlign: 'center' }}>{label}</T>
+  </Pressable>
+);
+
+// Two steps: tap the item, then say how many. A teacher only reports; the office can also order or service.
 export function TaskSheet({ rooms, items, start, office, onClose, save }) {
   const [room, setRoom] = useState((rooms.find((r) => r.id === start.room) ?? rooms[0]).name);
-  const [item, setItem] = useState(items.find((i) => i.id === start.item)?.name ?? 'None');
+  const [item, setItem] = useState(items.find((i) => i.id === start.item)); // null = something else
   const [kind, setKind] = useState('Repair');
-  const [priority, setPriority] = useState('Normal');
+  const [urgent, setUrgent] = useState(false);
   const [qty, setQty] = useState(1);
-  const [title, setTitle] = useState('');
-  const auto = item === 'None' ? '' : `${kind} ${qty} ${item.toLowerCase()}`;
+  const [note, setNote] = useState('');
+
+  if (item === undefined) {
+    return (
+      <Sheet title="What is the problem with?" onClose={onClose}>
+        <View style={s.picks}>
+          {items.map((i) => <Pick key={i.id} icon={i.icon} label={i.name} onPress={() => setItem(i)} />)}
+          <Pick icon="cube" label="Something else" onPress={() => setItem(null)} />
+        </View>
+      </Sheet>
+    );
+  }
+  const title = note.trim() || (item ? `${item.name}: ${qty} ${VERB[kind]}` : '');
   return (
-    <Sheet title={office ? 'New work' : 'Report a problem'} onClose={onClose}>
-      <T s={12} c={C.mute}>Where</T>
-      <Chips items={rooms.map((r) => r.name)} value={room} onChange={setRoom} />
-      <T s={12} c={C.mute}>Item</T>
-      <Chips items={['None', ...items.map((i) => i.name)]} value={item} onChange={setItem} />
-      <Chips items={office ? Object.keys(KINDS) : ['Repair', 'Other']} value={kind} onChange={setKind} />
-      <Chips items={['Low', 'Normal', 'Urgent']} value={priority} onChange={setPriority} />
-      <Stepper label="How many" value={qty} onChange={(v) => setQty(Math.max(1, v))} max={1000} />
-      <TextInput style={input} value={title} onChangeText={setTitle} maxLength={80} placeholder={auto || 'What needs to be done?'} placeholderTextColor={C.mute} accessibilityLabel="What needs to be done" />
-      <Button title="Add to list" icon="add" disabled={!(title.trim() || auto)}
-        onPress={() => save({ room_id: rooms.find((r) => r.name === room).id, item_id: items.find((i) => i.name === item)?.id ?? null, kind: KINDS[kind], priority, qty, title: title.trim() || auto })} />
+    <Sheet title={item?.name ?? 'Something else'} onClose={onClose}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Change item" onPress={() => setItem(undefined)} style={{ alignItems: 'center', gap: 4 }}>
+        <ItemIcon name={item?.icon ?? 'cube'} size={72} />
+        <T s={12} w="m" c={C.primary}>Change</T>
+      </Pressable>
+      {rooms.length > 1 && !start.room && <Chips items={rooms.map((r) => r.name)} value={room} onChange={setRoom} />}
+      {office && item && <Chips items={Object.keys(KINDS)} value={kind} onChange={setKind} />}
+      {item && <Stepper label="How many" value={qty} onChange={(v) => setQty(Math.max(1, v))} max={1000} />}
+      <TextInput style={input} value={note} onChangeText={setNote} maxLength={80} placeholder={item ? 'Add a note (optional)' : 'What is wrong?'} placeholderTextColor={C.mute} accessibilityLabel="Note" />
+      <Pressable accessibilityRole="switch" accessibilityState={{ checked: urgent }} onPress={() => setUrgent(!urgent)} style={[s.urgent, urgent && { backgroundColor: '#FCE5E3' }]}>
+        <Ionicons name={urgent ? 'flash' : 'flash-outline'} size={20} color={urgent ? C.bad : C.mute} />
+        <T w="m" c={urgent ? C.bad : C.mute} style={{ flex: 1 }}>Urgent</T>
+        <Ionicons name={urgent ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={urgent ? C.bad : C.mute} />
+      </Pressable>
+      <Button title="Send" icon="send" disabled={!title}
+        onPress={() => save({ room_id: rooms.find((r) => r.name === room).id, item_id: item?.id ?? null, kind: item ? KINDS[kind] : 'other', priority: urgent ? 'Urgent' : 'Normal', qty: item ? qty : 1, title })} />
+    </Sheet>
+  );
+}
+
+// Count a whole room in one go.
+export function CountSheet({ room, items, row, need, onClose, save }) {
+  const [counts, setCounts] = useState(() => Object.fromEntries(items.map((i) => [i.id, row(room.id, i.id)?.total ?? 0])));
+  const changes = items.flatMap((i) => {
+    const old = row(room.id, i.id);
+    const total = counts[i.id];
+    if (old ? old.total === total : !total && !need(room, i)) return [];
+    return [[i.id, { total, damaged: Math.min(old?.damaged ?? 0, total), serviced_on: old?.serviced_on ?? null }]];
+  });
+  return (
+    <Sheet title={`Count ${room.name}`} onClose={onClose}>
+      {items.map((i) => (
+        <View key={i.id} style={s.stepper}>
+          <ItemIcon name={i.icon} size={36} />
+          <View style={{ flex: 1 }}>
+            <Stepper label={i.name} value={counts[i.id]} onChange={(v) => setCounts((c) => ({ ...c, [i.id]: v }))} />
+          </View>
+        </View>
+      ))}
+      <Button title="Save count" icon="checkmark" onPress={() => save(changes)} />
     </Sheet>
   );
 }
@@ -112,5 +161,8 @@ export function RoomSheet({ onClose, save }) {
 const s = StyleSheet.create({
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   round: { width: 40, height: 40, borderRadius: 14, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' },
-  number: { width: 76, textAlign: 'center' },
+  number: { width: 60, textAlign: 'center', paddingHorizontal: 4 },
+  picks: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 16 },
+  pick: { width: '25%', alignItems: 'center', gap: 6, paddingHorizontal: 2 },
+  urgent: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderRadius: 14, backgroundColor: C.bg, paddingHorizontal: 14 },
 });

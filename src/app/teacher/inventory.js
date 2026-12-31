@@ -5,7 +5,7 @@ import { Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, T, Button, st } from '../../ui/kit';
 import { Loading, Soft, useLoad, niceDay, input } from '../../ui/teacher';
-import { StockSheet, TaskSheet, DoneSheet, ItemSheet, RoomSheet } from '../../ui/inventorySheets';
+import { StockSheet, TaskSheet, CountSheet, DoneSheet, ItemSheet, RoomSheet } from '../../ui/inventorySheets';
 import { inventory } from '../../ui/inventoryData';
 import { sharePdf } from '../../ui/inventoryReport';
 import { ask, say } from '../../ui/pick';
@@ -120,29 +120,45 @@ export default function Inventory() {
       )}>
       <Loading data={data} error={error} onRetry={load} />
 
-      {room && (
-        <>
-          {room.kind === 'class' && (
-            <View style={s.meta}><Ionicons name="people" size={16} color={C.mute} /><T s={13} c={C.mute}>{`${room.students} students`}</T></View>
-          )}
-          <View style={s.grid}>
-            {data.items.map((i, n) => {
-              const row = sum.row(room.id, i.id);
-              const need = sum.need(room, i);
-              return (
-                <Tile key={i.id} n={n} icon={i.icon} name={i.name} value={row?.total ?? 0} of={need} damaged={row?.damaged}
-                  short={Math.max(0, need - ((row?.total ?? 0) - (row?.damaged ?? 0)))}
-                  onPress={() => (office ? setSheet({ type: 'stock', item: i, row }) : report({ room: room.id, item: i.id }))} />
-              );
-            })}
-          </View>
-          <Button title="Report a problem" icon="alert-circle" onPress={() => report({ room: room.id })} />
-          {data.tasks.filter((t) => t.room_id === room.id && t.status !== 'Done').map((t) => <Task key={t.id} t={t} />)}
-          {office && !room.students && (
-            <Soft title="Remove room" color={C.bad} onPress={async () => { if (await ask(`Remove ${room.name}?`, 'Its counts and work list are deleted.', 'Remove') && await run(() => inventory.removeRoom(room.id))) setOpen(null); }} />
-          )}
-        </>
-      )}
+      {room && (() => {
+        const counted = data.items.filter((i) => sum.row(room.id, i.id) && (sum.row(room.id, i.id).total || sum.need(room, i)));
+        return (
+          <>
+            {room.kind === 'class' && (
+              <View style={s.meta}><Ionicons name="people" size={16} color={C.mute} /><T s={13} c={C.mute}>{`${room.students} students`}</T></View>
+            )}
+            {!counted.length && <Clear text="Not counted yet" />}
+            {counted.length > 0 && (
+              <Card style={{ paddingVertical: 4 }}>
+                {counted.map((i, n) => {
+                  const row = sum.row(room.id, i.id);
+                  const short = Math.max(0, sum.need(room, i) - (row.total - row.damaged));
+                  return (
+                    <Pressable key={i.id} accessibilityRole="button" onPress={() => (office ? setSheet({ type: 'stock', item: i, row }) : report({ room: room.id, item: i.id }))}
+                      style={[s.line, n > 0 && s.divider]}>
+                      <ItemIcon name={i.icon} size={36} />
+                      <View style={{ flex: 1 }}>
+                        <T s={14} w="m">{i.name}</T>
+                        {(row.damaged > 0 || short > 0) && (
+                          <T s={11} c={row.damaged ? C.bad : C.warn}>{[row.damaged > 0 && `${row.damaged} broken`, short > 0 && `need ${short} more`].filter(Boolean).join(' · ')}</T>
+                        )}
+                      </View>
+                      {!row.damaged && !short && <Ionicons name="checkmark-circle" size={16} color={C.good} />}
+                      <T s={18} w="b" style={{ minWidth: 32, textAlign: 'right' }}>{row.total}</T>
+                    </Pressable>
+                  );
+                })}
+              </Card>
+            )}
+            {office && <Button title={counted.length ? 'Update count' : 'Count this room'} icon="list" onPress={() => setSheet({ type: 'count' })} />}
+            <Soft title="Report a problem" onPress={() => report({ room: room.id })} />
+            {data.tasks.filter((t) => t.room_id === room.id && t.status !== 'Done').map((t) => <Task key={t.id} t={t} />)}
+            {office && !room.students && (
+              <Soft title="Remove room" color={C.bad} onPress={async () => { if (await ask(`Remove ${room.name}?`, 'Its counts and work list are deleted.', 'Remove') && await run(() => inventory.removeRoom(room.id))) setOpen(null); }} />
+            )}
+          </>
+        );
+      })()}
 
       {data && !room && tab === 'home' && (
         <>
@@ -209,6 +225,7 @@ export default function Inventory() {
                   <Flags damaged={x.damaged} short={x.short} />
                   <Ionicons name="chevron-forward" size={18} color={C.mute} />
                 </View>
+                {!has.length && <T s={12} c={C.mute}>Not counted yet</T>}
                 {has.length > 0 && (
                   <View style={s.strip}>
                     {has.slice(0, 6).map((i) => (
@@ -253,6 +270,10 @@ export default function Inventory() {
       )}
 
       {sheet?.type === 'stock' && room && <StockSheet room={room} item={sheet.item} row={sheet.row} onClose={close} save={(c) => save(() => inventory.setStock(room.id, sheet.item.id, c))} />}
+      {sheet?.type === 'count' && room && (
+        <CountSheet room={room} items={data.items} row={sum.row} need={sum.need} onClose={close}
+          save={(changes) => save(async () => { for (const [item, c] of changes) await inventory.setStock(room.id, item, c); })} />
+      )}
       {sheet?.type === 'task' && <TaskSheet rooms={data.rooms} items={data.items} start={sheet.start} office={office} onClose={close} save={(t) => save(() => inventory.addTask(t))} />}
       {sheet?.type === 'done' && <DoneSheet task={sheet.task} onClose={close} save={(cost) => save(() => inventory.moveTask(sheet.task.id, { status: 'Done', cost }))} />}
       {sheet?.type === 'item' && (
@@ -278,6 +299,8 @@ const s = StyleSheet.create({
   due: { width: '48%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.card, borderRadius: 18, padding: 10 },
   strip: { flexDirection: 'row', justifyContent: 'flex-start', gap: 8 },
   mini: { width: 44, alignItems: 'center', gap: 4, backgroundColor: C.bg, borderRadius: 14, paddingVertical: 8 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  divider: { borderTopWidth: 1, borderColor: C.line },
   bar: { flexDirection: 'row', backgroundColor: C.card, borderTopWidth: 1, borderColor: C.line, paddingVertical: 8 },
   tab: { flex: 1, alignItems: 'center', gap: 2 },
 });

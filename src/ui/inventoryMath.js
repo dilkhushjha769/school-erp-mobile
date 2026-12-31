@@ -12,7 +12,7 @@ export function summarise({ rooms, items, stock, tasks }, now) {
     const s = row(r.id, i.id);
     const total = s?.total ?? 0;
     const damaged = s?.damaged ?? 0;
-    const short = Math.max(0, need(r, i) - (total - damaged));
+    const short = s ? Math.max(0, need(r, i) - (total - damaged)) : 0;
     [byRoom[r.id], byItem[i.id], all].forEach((x) => { x.total += total; x.damaged += damaged; x.short += short; });
     if (i.service_days && total && (!s.serviced_on || (now - new Date(`${s.serviced_on}T00:00:00`)) / 86400000 >= i.service_days)) {
       due.push({ room: r, item: i, last: s.serviced_on });
