@@ -54,7 +54,7 @@ export default function TeacherHome() {
   const attendance = (cls) => router.push({ pathname: '/teacher/attendance', params: { cls } });
 
   const actions = [
-    ['Attendance', 'attendance', () => (mine[0] ? attendance(mine[0].cls) : router.push('/teacher/students')), 0],
+    ['Attendance', 'attendance', () => router.push('/teacher/rollcall'), 0],
     ['Homework', 'homework', () => router.push('/teacher/work'), 0],
     ['Grade', 'grade', () => router.push('/teacher/requests?tab=submissions'), ungraded],
     ['Leaves', 'leave', () => router.push('/teacher/requests?tab=leaves'), leaves.length],

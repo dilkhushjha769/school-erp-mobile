@@ -44,6 +44,17 @@ export default function Home() {
         </Pressable>
       </View>
 
+      {!student.photo && (
+        <Card style={[st.row, { backgroundColor: C.soft }]} onPress={() => router.push('/profile')}>
+          <Ionicons name="camera" size={26} color={C.primary} />
+          <View style={{ flex: 1 }}>
+            <T w="b" s={14}>Add your photo</T>
+            <T s={12} c={C.mute}>A clear face, for attendance</T>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={C.primary} />
+        </Card>
+      )}
+
       {now && <ClassBanner now={now} next={next} day={today} minutes={NOW.minutes} mins={mins} onPress={() => router.push('/timetable')} />}
 
       <Card style={[st.row, { backgroundColor: C.bus }]} onPress={() => router.push('/bus')}>

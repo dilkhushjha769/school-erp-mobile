@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
-import { Screen, Card, T, Chips, Badge, st } from '../../../ui/kit';
-import { C, SUBJECTS } from '../../../ui/theme';
-import { Loading, Empty, useLoad } from '../../../ui/teacher';
-import { WEEK, clock, toMins } from '../../../ui/teacherSchedule';
-import { staff } from '../../../staff';
+import { Screen, Card, T, Chips, Badge, st } from '../../ui/kit';
+import { C, SUBJECTS } from '../../ui/theme';
+import { Loading, Empty, useLoad } from '../../ui/teacher';
+import { WEEK, clock, toMins } from '../../ui/teacherSchedule';
+import { staff } from '../../staff';
 
 const Pill = ({ label, bg, fg }) => (
   <View style={{ backgroundColor: bg, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 }}>
@@ -21,7 +21,7 @@ export default function TeacherTimetable() {
   const next = day === now.day ? periods.find((p) => p.subject !== 'brk' && toMins(p.start) > now.minutes) : null;
 
   return (
-    <Screen title="Timetable">
+    <Screen title="Timetable" back>
       <Chips items={WEEK} value={WEEK[day - 1]} onChange={(d) => setDay(WEEK.indexOf(d) + 1)} />
       <Loading data={data} error={error} onRetry={load} />
       {periods.map((p) => {

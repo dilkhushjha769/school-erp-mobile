@@ -1,36 +1,30 @@
 import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
-import { Card, T, st } from './kit';
+import { TextInput, View } from 'react-native';
+import { Card, T, Button, Chips, st } from './kit';
+import { Soft } from './teacher';
 import { C, F } from './theme';
 
-const QUICK = ['08:30', '09:00', '09:30'];
+const ALL = 'All classes';
+const valid = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+const box = { flex: 1, height: 48, borderRadius: 14, backgroundColor: C.bg, textAlign: 'center', fontFamily: F.b, fontSize: 18, color: C.ink };
 
-function Chip({ label, on, onPress }) {
+// Admin only: the hours in which the camera takes attendance by itself.
+export default function AutoTime({ classes, onSave }) {
+  const [cls, setCls] = useState(ALL);
+  const [from, setFrom] = useState('09:00');
+  const [until, setUntil] = useState('11:00');
+  const send = (time) => onSave(cls === ALL ? { all: true, time, until: time && until } : { cls, time, until: time && until });
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[st.chip, { backgroundColor: on ? C.primary : C.bg }]}>
-      <T s={13} w="m" c={on ? '#fff' : C.ink}>{label}</T>
-    </Pressable>
-  );
-}
-
-// Admin only: the time at which the class camera takes attendance by itself.
-export default function AutoTime({ value, onChange }) {
-  const [text, setText] = useState('');
-  const valid = /^([01]\d|2[0-3]):[0-5]\d$/.test(text);
-  const send = () => { if (valid) { onChange(text); setText(''); } };
-  return (
-    <Card style={{ gap: 10 }}>
-      <T w="b" s={14}>Auto time · Mon–Sat</T>
-      <View style={st.chips}>
-        {[...new Set([...QUICK, ...(value ? [value] : [])])].sort().map((t) => <Chip key={t} label={t} on={value === t} onPress={() => onChange(t)} />)}
-        <Chip label="Off" on={!value} onPress={() => onChange(null)} />
-      </View>
+    <Card style={{ gap: 12 }}>
+      <T w="b">Camera hours</T>
+      <Chips items={[ALL, ...classes]} value={cls} onChange={setCls} />
       <View style={st.row}>
-        <TextInput value={text} onChangeText={setText} placeholder="Other, like 10:15" placeholderTextColor={C.mute} maxLength={5}
-          accessibilityLabel="Other time" onSubmitEditing={send}
-          style={{ flex: 1, height: 44, borderRadius: 12, backgroundColor: C.bg, paddingHorizontal: 14, fontFamily: F.r, fontSize: 14, color: C.ink }} />
-        <Chip label="Set" on={valid} onPress={send} />
+        <TextInput value={from} onChangeText={setFrom} maxLength={5} accessibilityLabel="Start time" style={box} />
+        <T c={C.mute}>to</T>
+        <TextInput value={until} onChangeText={setUntil} maxLength={5} accessibilityLabel="End time" style={box} />
       </View>
+      <Button title="Save" disabled={!valid(from) || !valid(until) || until <= from} onPress={() => send(from)} />
+      <Soft title="Turn off" color={C.bad} style={{ backgroundColor: 'transparent' }} onPress={() => send(null)} />
     </Card>
   );
 }

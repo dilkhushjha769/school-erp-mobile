@@ -28,7 +28,7 @@ Payments are recorded, not processed: the app shows the school's UPI code for fe
 The app signs in with Supabase Auth and sends everything else to the Rust API in `server/`.
 
 1. Create a Supabase project (pick the region nearest your school).
-2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql`, `0003_classes.sql`, `0004_attendance.sql`, `0005_teaching.sql`, `0006_cameras.sql`, `0007_teacher_panel.sql`, `0008_homework_auto.sql`, `0009_finance.sql`, `0010_finance_role.sql` and `0011_bus.sql`, `0012_homework_files.sql`, `0013_report_cards.sql`, `0014_face_match.sql`, in the SQL editor.
+2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql`, `0003_classes.sql`, `0004_attendance.sql`, `0005_teaching.sql`, `0006_cameras.sql`, `0007_teacher_panel.sql`, `0008_homework_auto.sql`, `0009_finance.sql`, `0010_finance_role.sql` and `0011_bus.sql`, `0012_homework_files.sql`, `0013_report_cards.sql`, `0014_face_match.sql`, `0015_attendance_window.sql`, in the SQL editor.
 3. Add a user under Authentication, then give it a school profile:
 
        insert into profiles (id, role, name, cls, roll, adm)
@@ -59,7 +59,7 @@ Teachers mark their own classes, today or up to 6 days back, in one of three way
 - **Manual**: "All present", then change the exceptions.
 - **Register photo**: Gemini reads the paper register. Needs `GEMINI_API_KEY` on the server. The photo is sent to Google and not stored by the school server.
 - **Class photo or class camera**: with `GEMINI_API_KEY`, Gemini matches the faces in the picture with students' profile photos. Sure matches are marked present; doubtful ones and students without a photo are left for the teacher. Class pictures are not stored. Children's photos go to Google, so use a paid Gemini key and get parents' written consent first.
-- **Automatic time**: set per class by an admin.
+- **Automatic attendance**: an admin sets the hours (default 09:00 to 11:00) in the Attendance tab. The camera takes 10 pictures spread over them; a student seen in 2 or more is marked present, and the teacher checks the rest. If the camera was off, it catches up for up to 3 hours after the end.
 - **Live view**: the in-charge teacher can watch the class camera from a phone on the school Wi-Fi.
 - **Camera**, on demand or at a fixed time: needs `CAMERA_KEY` on the server and the program in [`bridge/`](bridge/README.md) on a school computer.
 

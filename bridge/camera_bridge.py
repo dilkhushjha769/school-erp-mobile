@@ -396,11 +396,15 @@ def serve(make_engine, cfg):
         post(cls, job, payload)
 
     def post(cls, job, payload):
-        try:
-            # Matching faces on the server can take up to a minute.
-            requests.post(f"{api}/camera/jobs/{job}", json=payload, headers=headers, timeout=70).raise_for_status()
-        except requests.RequestException as e:
-            log.warning("%s: could not send the result (%s)", cls, type(e).__name__)
+        for attempt in range(1, 4):
+            try:
+                # Matching faces on the server can take up to a minute.
+                r = requests.post(f"{api}/camera/jobs/{job}", json=payload, headers=headers, timeout=70)
+                if r.status_code < 500:  # 404 means the server already has this one, or gave up on it
+                    return
+            except requests.RequestException as e:
+                log.warning("%s: could not send the result, try %d (%s)", cls, attempt, type(e).__name__)
+            time.sleep(10 * attempt)
 
     def live_face_overlay(cls, image):
         """Lightweight face recognition hook for Live View 'Attendance AI' mode."""

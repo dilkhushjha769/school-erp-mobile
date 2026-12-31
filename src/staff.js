@@ -15,7 +15,8 @@ const rosters = {
 // The sample teacher is in charge of 8 B, and only teaches 7 A.
 const teaching = { 'Class 8 B': { incharge: true, subjects: ['math'] }, 'Class 7 A': { incharge: false, subjects: ['math', 'sci'] } };
 const sheets = {}; // "cls|date" -> { id: status }
-const times = {}; // cls -> "HH:MM"
+const times = { 'Class 8 B': '09:00' }; // cls -> "HH:MM" the automatic pictures start
+const untils = { 'Class 8 B': '11:00' };
 let demoCameras = [
   { id: 'cam-1', name: 'Room 12 Camera', rtsp_url: 'rtsp://admin:pass@192.168.1.64:554/cam/realmonitor?channel=1&subtype=0', cls: 'Class 8 B' },
 ];
@@ -96,11 +97,22 @@ const demo = {
     (cls ? [cls] : Object.keys(rosters)).forEach((c) => sent.unshift({ title, cls: c, created_at: new Date(today()).toISOString(), students: rosters[c].length, seen: 0 }));
   },
   classes: async (date) => Object.entries(rosters).map(([cls, list]) => {
-    const marks = Object.values(sheets[`${cls}|${date}`] ?? {});
-    return { cls, ...teaching[cls], auto: times[cls], students: list.length, marked: marks.length, present: marks.filter((v) => v !== 'A').length };
+    // Before the teacher saves, the sample automatic morning has already marked three of Class 8 B.
+    const marks = Object.values(sheets[`${cls}|${date}`] ?? (cls === 'Class 8 B' && times[cls] ? { 1: 'P', 2: 'P', 3: 'P' } : {}));
+    return { cls, ...teaching[cls], auto: times[cls], until: untils[cls], shots: 10, photos: cls === 'Class 8 B' && times[cls] ? 8 : 0, students: list.length, marked: marks.length, present: marks.filter((v) => v !== 'A').length };
   }),
-  roster: async (cls, date) => ({ auto: times[cls], students: (rosters[cls] ?? []).map((s) => ({ ...s, photo: demoPhotos[s.id], has_photo: !!demoPhotos[s.id], status: sheets[`${cls}|${date}`]?.[s.id] })) }),
-  schedule: async (cls, time) => { times[cls] = time; },
+  roster: async (cls, date) => {
+    // Sample of an automatic morning: 8 pictures of Class 8 B so far today.
+    const auto = cls === 'Class 8 B' && times[cls] && date === dayIso(today());
+    const students = (rosters[cls] ?? []).map((s, i) => {
+      const seen = auto ? [7, 8, 0, 6, 1, 0][i % 6] : 0;
+      return { ...s, photo: demoPhotos[s.id], has_photo: !!demoPhotos[s.id], seen, status: sheets[`${cls}|${date}`]?.[s.id] ?? (seen >= 2 ? 'P' : undefined), method: seen >= 2 ? 'camera' : undefined };
+    });
+    return { students, auto: times[cls], until: untils[cls], shots: 10, photos: auto ? 8 : 0 };
+  },
+  schedule: async ({ cls, time, until, all }) => {
+    (all ? Object.keys(rosters) : [cls]).forEach((c) => { times[c] = time; untils[c] = until; });
+  },
   live: async () => ({ urls: [] }),
   cameras: async () => ({ cameras: [...demoCameras], classes: Object.keys(rosters) }),
   discoverCameras: async () => ({ cameras: [{ ip: '192.168.1.11', name: 'CP Plus Cloud Camera', onvif_url: 'http://192.168.1.11:8000/onvif/device_service', rtsp_port: 5543 }] }),
@@ -156,7 +168,7 @@ const real = {
   announce: (title, cls) => api.announce(title, cls),
   classes: () => api.staffClasses(),
   roster: (cls, date) => api.roster(cls, date),
-  schedule: (cls, time) => api.setSchedule(cls, time),
+  schedule: (window) => api.setSchedule(window),
   live: (cls) => api.liveCamera(cls),
   cameras: () => api.cameras(),
   discoverCameras: () => api.discoverCameras(),

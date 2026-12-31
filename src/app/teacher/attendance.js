@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, T, Button, st } from '../../ui/kit';
-import AutoTime from '../../ui/AutoTime';
 import { C } from '../../ui/theme';
 import Attach from '../../ui/Attach';
 import Avatar from '../../ui/Avatar';
@@ -21,7 +20,6 @@ const LOOK = {
 };
 // Each tap moves to the next mark.
 const NEXT = { undefined: 'P', P: 'A', A: 'L', L: 'P' };
-const WAYS = [['camera', 'Camera', 'videocam'], ['photo', 'Photo', 'camera'], ['register', 'Register', 'document-text']];
 
 // Today and the six days before it: the days a teacher may still change.
 const days = () => Array.from({ length: 7 }, (_, i) => {
@@ -32,17 +30,17 @@ const days = () => Array.from({ length: 7 }, (_, i) => {
 
 export default function MarkAttendance() {
   const { cls, scan } = useLocalSearchParams();
-  const { role, celebrate, demoMark } = useStore();
+  const { celebrate, demoMark } = useStore();
   const [date, setDate] = useState(() => dayIso(today()));
   const [method, setMethod] = useState('manual');
-  const [open, setOpen] = useState(null); // 'photo', 'register' or 'time'
+  const [open, setOpen] = useState(null); // 'more', 'photo' or 'register'
   const [students, setStudents] = useState(null);
   const [marks, setMarks] = useState({});
   const [flags, setFlags] = useState({}); // id -> why the teacher should look
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null); // text shown while reading or saving
   const [saved, setSaved] = useState(false);
-  const [auto, setAuto] = useState(null); // fixed time for this class, or null
+  const [scans, setScans] = useState(null); // the automatic pictures of this day
   // Bumped when the screen closes or the day changes, so late answers are dropped.
   const turn = useRef(0);
   useEffect(() => () => { turn.current += 1; }, []);
@@ -51,13 +49,13 @@ export default function MarkAttendance() {
     const mine = (turn.current += 1);
     setStudents(null); setError(null); setBusy(null); setOpen(null); setFlags({}); setMarks({});
     try {
-      const { students: list, auto: time } = await staff.roster(cls, date);
+      const { students: list, auto, until, shots, photos } = await staff.roster(cls, date);
       if (mine !== turn.current) return;
-      setAuto(time ?? null);
-      // The fixed-time reading marks only who it saw; point at the others.
-      if (list.some((s) => s.method === 'camera') && list.some((s) => !s.status)) {
+      setScans(auto || photos ? { auto, until, shots, photos } : null);
+      // The automatic pictures mark only who they saw; say why the others are open.
+      if (photos) {
         setMethod('camera');
-        setFlags(Object.fromEntries(list.filter((s) => !s.status).map((s) => [s.id, 'Not seen'])));
+        setFlags(Object.fromEntries(list.filter((x) => !x.status).map((x) => [x.id, x.seen ? `Seen only ${x.seen} time` : !x.has_photo ? 'No photo' : 'Not seen'])));
       }
       setStudents(list);
       setMarks(Object.fromEntries(list.filter((s) => s.status).map((s) => [s.id, s.status])));
@@ -135,11 +133,6 @@ export default function MarkAttendance() {
     });
   };
 
-  const setTime = (time) => run('Saving the time…', async (alive) => {
-    await staff.schedule(cls, time);
-    if (alive()) setAuto(time);
-  });
-
   const save = () => run('Saving…', async (alive) => {
     await staff.save({ cls, date, method, marks: students.map((s) => ({ student_id: s.id, status: marks[s.id] })) });
     // In the demo, the sample student sees the mark in the student panel.
@@ -150,36 +143,46 @@ export default function MarkAttendance() {
   });
 
   const count = (v) => (students ?? []).filter((s) => marks[s.id] === v).length;
-  const left = (students ?? []).filter((s) => !marks[s.id]);
-  const noPhoto = (students ?? []).filter((s) => flags[s.id] === 'No photo');
-  const way = (key) => {
-    if (busy) return;
-    if (key === 'camera') fromCamera();
-    else setOpen(open === key ? null : key);
-  };
+  const left = (students ?? []).filter((s) => !marks[s.id]).length;
+  const noPhoto = (students ?? []).filter((s) => flags[s.id] === 'No photo' && !s.has_photo);
+  const check = (students ?? []).filter((s) => !marks[s.id] || flags[s.id]);
+  const done = (students ?? []).filter((s) => marks[s.id] && !flags[s.id]);
+  const put = (id, v) => { set({ ...marks, [id]: v }); setFlags(({ [id]: _, ...rest }) => rest); };
+  const list = days();
+  const at = list.findIndex(([value]) => value === date);
+  const allPresent = () => { fill('P', students); setFlags({}); setMethod('manual'); setOpen(null); };
+  const more = [
+    ['Photo', 'camera-outline', () => setOpen('photo')],
+    ['Register', 'document-text-outline', () => setOpen('register')],
+    ['All present', 'checkmark-done-outline', allPresent],
+    ['Live view', 'eye-outline', () => router.push({ pathname: '/teacher/live', params: { cls } })],
+  ];
+  const arrow = (step, icon, label) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={!!busy || !list[at + step]} onPress={() => setDate(list[at + step][0])}
+      style={[st.chip, { opacity: list[at + step] ? 1 : 0.3 }]}>
+      <Ionicons name={icon} size={18} color={C.ink} />
+    </Pressable>
+  );
 
   return (
     <Screen title={cls} back footer={students?.length ? (
       <View style={{ flexDirection: 'row', gap: 10, padding: 16, backgroundColor: C.card, borderTopWidth: 1, borderColor: C.line }}>
-        {left.length > 0 && left.length < students.length && (
-          <Pressable accessibilityRole="button" disabled={!!busy} onPress={() => fill('A', left)}
+        {left > 0 && left < students.length && (
+          <Pressable accessibilityRole="button" disabled={!!busy} onPress={() => fill('A', students.filter((s) => !marks[s.id]))}
             style={{ paddingHorizontal: 16, borderRadius: 14, justifyContent: 'center', backgroundColor: LOOK.A.soft }}>
             <T s={14} w="b" c={C.bad}>Rest absent</T>
           </Pressable>
         )}
         <View style={{ flex: 1 }}>
-          <Button icon="checkmark" title={left.length ? `${left.length} left` : saved ? 'Saved' : 'Save'} disabled={!!left.length || saved || !!busy} onPress={save} />
+          <Button icon="checkmark" title={left ? `${left} left` : saved ? 'Saved' : 'Save'} disabled={!!left || saved || !!busy} onPress={save} />
         </View>
       </View>
     ) : null}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-        {days().map(([value, label]) => (
-          <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: value === date }} disabled={!!busy}
-            onPress={() => setDate(value)} style={[st.chip, value === date && { backgroundColor: C.ink }]}>
-            <T s={13} w="m" c={value === date ? '#fff' : C.mute}>{label}</T>
-          </Pressable>
-        ))}
-      </ScrollView>
+      <View style={[st.row, { justifyContent: 'space-between' }]}>
+        {arrow(1, 'chevron-back', 'Day before')}
+        <T w="b">{list[at]?.[1]}</T>
+        {arrow(-1, 'chevron-forward', 'Day after')}
+      </View>
 
       {error && (
         <Card style={{ gap: 12 }}>
@@ -191,14 +194,22 @@ export default function MarkAttendance() {
 
       {!!students?.length && (
         <>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            {Object.entries(LOOK).map(([k, l]) => (
-              <View key={k} style={{ flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 18, backgroundColor: l.soft }}>
-                <T s={26} w="b" c={l.color}>{count(k)}</T>
-                <T s={12} w="m" c={l.color}>{l.label}</T>
+          <Card style={{ gap: 12, padding: 18 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+              <T s={40} w="b" c={C.good}>{count('P') + count('L')}</T>
+              <T s={16} c={C.mute}>{`of ${students.length} present`}</T>
+            </View>
+            <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', backgroundColor: C.line }}>
+              {['P', 'L', 'A'].map((k) => <View key={k} style={{ flex: count(k), backgroundColor: LOOK[k].color }} />)}
+              <View style={{ flex: left }} />
+            </View>
+            {scans && (
+              <View style={[st.row, { justifyContent: 'space-between' }]}>
+                <T s={12} w="m" c={C.mute}>{`${scans.photos} of ${scans.shots} photos`}</T>
+                {scans.auto && <T s={12} c={C.mute}>{`${scans.auto} – ${scans.until}`}</T>}
               </View>
-            ))}
-          </View>
+            )}
+          </Card>
 
           {busy ? (
             <Card style={{ alignItems: 'center', gap: 10, paddingVertical: 24 }}>
@@ -207,16 +218,21 @@ export default function MarkAttendance() {
             </Card>
           ) : (
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              {WAYS.map(([key, label, icon]) => {
-                const on = open === key || key === 'camera';
-                return (
-                  <Pressable key={key} accessibilityRole="button" onPress={() => way(key)}
-                    style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 14, borderRadius: 18, backgroundColor: on ? C.primary : C.card, opacity: pressed ? 0.7 : 1 })}>
-                    <Ionicons name={icon} size={26} color={on ? '#fff' : C.primary} />
-                    <T s={13} w="m" c={on ? '#fff' : C.ink}>{label}</T>
-                  </Pressable>
-                );
-              })}
+              <View style={{ flex: 1 }}><Button icon="scan" title="Scan now" onPress={fromCamera} /></View>
+              <Pressable accessibilityRole="button" accessibilityLabel="More ways" onPress={() => setOpen(open ? null : 'more')}
+                style={{ width: 56, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: C.card }}>
+                <Ionicons name={open ? 'close' : 'ellipsis-horizontal'} size={24} color={C.primary} />
+              </Pressable>
+            </View>
+          )}
+          {!busy && open === 'more' && (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {more.map(([label, icon, press]) => (
+                <Pressable key={label} accessibilityRole="button" onPress={press} style={{ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 12, borderRadius: 16, backgroundColor: C.card }}>
+                  <Ionicons name={icon} size={24} color={C.primary} />
+                  <T s={11} w="m" numberOfLines={1}>{label}</T>
+                </Pressable>
+              ))}
             </View>
           )}
           {!busy && (open === 'photo' || open === 'register') && (
@@ -226,60 +242,49 @@ export default function MarkAttendance() {
             </Card>
           )}
 
-          <View style={[st.row, { justifyContent: 'space-between' }]}>
-            <Pressable accessibilityRole="button" accessibilityLabel={auto ? `Automatic at ${auto}` : 'Automatic off'} disabled={role !== 'admin' || !!busy}
-              onPress={() => setOpen(open === 'time' ? null : 'time')} style={[st.chip, st.row, { gap: 6 }]}>
-              <Ionicons name="alarm-outline" size={16} color={C.mute} />
-              <T s={13} w="m" c={C.mute}>{auto ? `Auto ${auto}` : 'Auto off'}</T>
-              {role === 'admin' && <Ionicons name="pencil" size={13} color={C.primary} />}
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/teacher/live', params: { cls } })} style={[st.chip, st.row, { gap: 6 }]}>
-              <Ionicons name="eye-outline" size={16} color={C.primary} />
-              <T s={13} w="m" c={C.primary}>Live</T>
-            </Pressable>
-            <Pressable accessibilityRole="button" disabled={!!busy} onPress={() => { fill('P', students); setFlags({}); setMethod('manual'); }} style={[st.chip, st.row, { gap: 6 }]}>
-              <Ionicons name="checkmark-done" size={16} color={C.good} />
-              <T s={13} w="m" c={C.good}>All present</T>
-            </Pressable>
-          </View>
-          {open === 'time' && role === 'admin' && <AutoTime value={auto} onChange={setTime} />}
-
-          {noPhoto.length > 0 && (
-            <Card style={{ gap: 10, backgroundColor: C.soft }}>
-              <T s={13} w="m">Add a face photo, so the camera knows them</T>
-              <View style={st.chips}>
-                {noPhoto.map((s) => (
-                  <Pressable key={s.id} accessibilityRole="button" accessibilityLabel={`Add photo of ${s.name}`} disabled={!!busy || s.has_photo}
-                    onPress={() => addPhoto(s)} style={[st.chip, st.row, { gap: 6, backgroundColor: C.card }]}>
-                    <Ionicons name="camera-outline" size={15} color={C.primary} />
-                    <T s={13} w="m">{s.name.split(' ')[0]}</T>
-                  </Pressable>
-                ))}
+          {check.length > 0 && <T s={15} w="b">{`Check these · ${check.length}`}</T>}
+          {check.map((s) => (
+            <Card key={s.id} style={[st.row, { padding: 10, gap: 8 }]}>
+              <Avatar profile={s} size={44} />
+              <View style={{ flex: 1 }}>
+                <T s={14} w="m" numberOfLines={1}>{s.name.split(' ')[0]}</T>
+                <T s={11} c={flags[s.id] || s.on_leave ? C.warn : C.mute} numberOfLines={1}>{s.on_leave ? 'On leave' : flags[s.id] ?? `Roll ${s.roll}`}</T>
               </View>
+              {noPhoto.includes(s) && (
+                <Pressable accessibilityRole="button" accessibilityLabel={`Add photo of ${s.name}`} disabled={!!busy} onPress={() => addPhoto(s)}
+                  style={{ width: 32, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="camera-outline" size={20} color={C.primary} />
+                </Pressable>
+              )}
+              {['P', 'L', 'A'].map((k) => {
+                const on = marks[s.id] === k;
+                return (
+                  <Pressable key={k} accessibilityRole="button" accessibilityLabel={`${s.name} ${LOOK[k].label}`} accessibilityState={{ selected: on }}
+                    disabled={!!busy} onPress={() => put(s.id, k)}
+                    style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? LOOK[k].color : LOOK[k].soft }}>
+                    <Ionicons name={LOOK[k].icon} size={22} color={on ? '#fff' : LOOK[k].color} />
+                  </Pressable>
+                );
+              })}
             </Card>
-          )}
+          ))}
 
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: '3.5%', rowGap: 10 }}>
-            {students.map((s) => {
+          {done.length > 0 && <T s={15} w="b">{`Marked · ${done.length}`}</T>}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 }}>
+            {done.map((s) => {
               const look = LOOK[marks[s.id]];
-              const flag = flags[s.id] ?? (s.on_leave ? 'On leave' : null);
-              const note = flag ?? look?.label ?? 'Tap';
               return (
-                <Pressable key={s.id} accessibilityRole="button" accessibilityLabel={`${s.name}, roll ${s.roll}, ${look?.label ?? 'not marked'}`}
-                  disabled={!!busy} onPress={() => tap(s.id)}
-                  style={({ pressed }) => ({ width: '31%', alignItems: 'center', gap: 4, paddingVertical: 12, paddingHorizontal: 4, borderRadius: 18, backgroundColor: look?.soft ?? C.card, borderWidth: 2, borderColor: flag ? C.bus : look?.soft ?? C.card, opacity: pressed ? 0.7 : 1 })}>
+                <Pressable key={s.id} accessibilityRole="button" accessibilityLabel={`${s.name}, ${look.label}. Tap to change`}
+                  disabled={!!busy} onPress={() => tap(s.id)} style={{ width: '25%', alignItems: 'center', gap: 4 }}>
                   <View>
-                    <View style={{ padding: 2, borderRadius: 34, borderWidth: 3, borderColor: look?.color ?? C.line }}>
-                      <Avatar profile={s} size={52} color={look?.color ?? C.mute} />
+                    <View style={{ padding: 2, borderRadius: 34, borderWidth: 3, borderColor: look.color }}>
+                      <Avatar profile={s} size={48} color={look.color} />
                     </View>
-                    {look && (
-                      <View style={{ position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: look.color, borderWidth: 2, borderColor: '#fff' }}>
-                        <Ionicons name={look.icon} size={12} color="#fff" />
-                      </View>
-                    )}
+                    <View style={{ position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: look.color, borderWidth: 2, borderColor: '#fff' }}>
+                      <Ionicons name={look.icon} size={12} color="#fff" />
+                    </View>
                   </View>
-                  <T s={13} w="m" numberOfLines={1}>{s.name.split(' ')[0]}</T>
-                  <T s={11} w={flag ? 'b' : 'r'} c={flag ? C.warn : look?.color ?? C.mute} numberOfLines={1}>{`${s.roll} · ${note}`}</T>
+                  <T s={12} numberOfLines={1}>{s.name.split(' ')[0]}</T>
                 </Pressable>
               );
             })}

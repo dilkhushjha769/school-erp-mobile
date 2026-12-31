@@ -67,6 +67,10 @@ pub async fn classes(State(app): State<App>, user: User) -> Result<Json<Value>> 
           i.cls is not null as incharge,
           (select coalesce(json_agg(t.subject order by t.subject), '[]') from class_teaching t where t.teacher_id = $1 and t.cls = m.cls) as subjects,
           (select to_char(at_time, 'HH24:MI') from camera_schedule s where s.cls = i.cls) as auto,
+          (select to_char(until_time, 'HH24:MI') from camera_schedule s where s.cls = i.cls) as until,
+          (select shots from camera_schedule s where s.cls = i.cls) as shots,
+          (select count(*) from camera_jobs j where j.cls = i.cls and j.status = 'done' and j.faces > 0
+             and (j.created_at at time zone $3)::date = (now() at time zone $3)::date) as photos,
           count(p.id) as students,
           count(a.student_id) as marked,
           count(a.student_id) filter (where a.status <> 'A') as present
@@ -86,10 +90,12 @@ pub async fn roster(State(app): State<App>, user: User, Query(q): Query<Day>) ->
     in_charge(&app, &user, &q.cls).await?;
     let sql = r#"select coalesce(json_agg(s order by length(s.roll), s.roll, s.name), '[]') from (
         select p.id, p.name, p.roll, p.photo_path, a.status, a.method,
+          (select count(*) from camera_jobs j where j.cls = $1 and j.status = 'done' and (j.created_at at time zone $3)::date = $2
+             and j.present ? p.id::text) as seen,
           exists(select 1 from leaves l where l.student_id = p.id and l.status = 'Approved' and $2 between l.from_date and l.to_date) as on_leave
         from profiles p left join attendance a on a.student_id = p.id and a.on_date = $2
         where p.role = 'student' and p.cls = $1) s"#;
-    let mut students: Value = sqlx::query_scalar(sql).bind(&q.cls).bind(q.date).fetch_one(&app.db).await?;
+    let mut students: Value = sqlx::query_scalar(sql).bind(&q.cls).bind(q.date).bind(&app.timezone).fetch_one(&app.db).await?;
     // Sign the photo links side by side; a missing link only means initials are shown.
     let mut links = tokio::task::JoinSet::new();
     for (i, s) in students.as_array_mut().into_iter().flatten().enumerate() {
@@ -103,26 +109,42 @@ pub async fn roster(State(app): State<App>, user: User, Query(q): Query<Day>) ->
     while let Some(Ok((i, url))) = links.join_next().await {
         if let Some(url) = url { students[i]["photo"] = json!(url); }
     }
-    let auto: Option<String> = sqlx::query_scalar("select to_char(at_time, 'HH24:MI') from camera_schedule where cls = $1")
+    let window: Option<(String, String, i32)> = sqlx::query_as(
+        "select to_char(at_time, 'HH24:MI'), to_char(until_time, 'HH24:MI'), shots from camera_schedule where cls = $1")
         .bind(&q.cls).fetch_optional(&app.db).await?;
-    Ok(Json(json!({ "students": students, "auto": auto })))
+    let photos: i64 = sqlx::query_scalar(
+        "select count(*) from camera_jobs where cls = $1 and status = 'done' and faces > 0 and (created_at at time zone $3)::date = $2")
+        .bind(&q.cls).bind(q.date).bind(&app.timezone).fetch_one(&app.db).await?;
+    let (auto, until, shots) = window.map_or((None, None, 10), |(a, u, s)| (Some(a), Some(u), s));
+    Ok(Json(json!({ "students": students, "auto": auto, "until": until, "shots": shots, "photos": photos })))
 }
 
 #[derive(Deserialize)]
-pub struct Timing { cls: String, time: Option<String> }
+pub struct Timing {
+    #[serde(default)] cls: String,
+    time: Option<String>,
+    until: Option<String>,
+    /// Set the same times for every class that has students.
+    #[serde(default)] all: bool,
+}
 
-/// The admin sets or removes (`time: null`) the fixed time for automatic camera attendance.
+/// The admin sets or removes (`time: null`) the hours in which the camera takes attendance by itself.
 pub async fn set_schedule(State(app): State<App>, user: User, Json(t): Json<Timing>) -> Result<StatusCode> {
     user.allow(&["admin"])?;
-    match t.time {
-        None => { sqlx::query("delete from camera_schedule where cls = $1").bind(&t.cls).execute(&app.db).await?; }
-        Some(time) => {
-            let at = chrono::NaiveTime::parse_from_str(&time, "%H:%M").map_err(|_| ApiError::bad("Write the time like 09:15"))?;
-            sqlx::query("insert into camera_schedule (cls, at_time) values ($1, $2)
-                         on conflict (cls) do update set at_time = excluded.at_time, tried_at = null")
-                .bind(&t.cls).bind(at).execute(&app.db).await?;
-        }
-    }
+    if !t.all && t.cls.is_empty() { return Err(ApiError::bad("Choose a class")); }
+    let Some(time) = t.time else {
+        sqlx::query("delete from camera_schedule where $2 or cls = $1").bind(&t.cls).bind(t.all).execute(&app.db).await?;
+        return Ok(StatusCode::NO_CONTENT);
+    };
+    let read = |s: &str| chrono::NaiveTime::parse_from_str(s, "%H:%M").map_err(|_| ApiError::bad("Write the time like 09:15"));
+    let from = read(&time)?;
+    let until = match t.until { Some(u) => read(&u)?, None => from.overflowing_add_signed(chrono::Duration::hours(2)).0 };
+    if until <= from { return Err(ApiError::bad("The end time must be after the start time")); }
+    sqlx::query("insert into camera_schedule (cls, at_time, until_time)
+                 select c, $3, $4 from (select distinct cls as c from profiles where $2 and role = 'student' and cls <> ''
+                                        union select $1 where not $2) x
+                 on conflict (cls) do update set at_time = excluded.at_time, until_time = excluded.until_time, tried_at = null, done_on = null")
+        .bind(&t.cls).bind(t.all).bind(from).bind(until).execute(&app.db).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -291,13 +313,24 @@ pub async fn camera_next(State(app): State<App>, _: Bridge, Query(w): Query<Watc
             order by created_at limit 1 for update skip locked) returning id")
         .bind(&w.cls).fetch_optional(&app.db).await?;
     if id.is_none() {
-        // Due from the set time for 30 minutes, Monday to Saturday; tried again every 3 minutes until someone is seen.
+        // Automatic pictures, Monday to Saturday. They are spread evenly between the two times. A camera that was
+        // off catches up with shorter gaps, for up to 3 hours after the end. A failed try is repeated after 2 minutes.
         id = sqlx::query_scalar(
             "with clock as (select now() at time zone $2 as here),
-             due as (update camera_schedule s set tried_at = now() from clock
+             today as (
+                select count(*) filter (where status = 'done' and faces > 0) as taken,
+                       max(created_at) filter (where status = 'done') as last
+                from camera_jobs, clock where cls = $1 and scheduled and (created_at at time zone $2)::date = clock.here::date),
+             due as (update camera_schedule s set tried_at = now() from clock, today t
                 where s.cls = $1 and s.done_on is distinct from clock.here::date and extract(isodow from clock.here) < 7
-                  and clock.here - (clock.here::date + s.at_time) between interval '0' and interval '30 minutes'
-                  and (s.tried_at is null or s.tried_at < now() - interval '3 minutes')
+                  and t.taken < s.shots
+                  and clock.here - (clock.here::date + s.at_time) >= interval '0'
+                  and clock.here - (clock.here::date + s.until_time) <= interval '3 hours'
+                  and (s.tried_at is null or s.tried_at < now() - interval '2 minutes')
+                  and (t.last is null or now() - t.last >= case
+                        when clock.here::time < s.until_time
+                        then greatest(interval '2 minutes', (s.until_time - clock.here::time) / (s.shots - t.taken)::float8)
+                        else interval '5 minutes' end)
                 returning s.cls)
              insert into camera_jobs (cls, status, scheduled) select cls, 'working', true from due returning id")
             .bind(&w.cls).bind(&app.timezone).fetch_optional(&app.db).await?;
@@ -339,27 +372,35 @@ pub async fn camera_result(State(app): State<App>, _: Bridge, Path(id): Path<Uui
         .bind(id).bind(status).bind(note).bind(matched.faces.max(0)).bind(&seen.rolls)
         .bind(json!(matched.unsure)).bind(json!(matched.no_photo)).bind(&matched.present).bind(&app.timezone)
         .fetch_optional(&app.db).await?.ok_or(ApiError::missing())?;
-    if scheduled && status == "done" { save_scheduled(&app, id, &cls, date).await?; }
+    if scheduled && status == "done" { save_scheduled(&app, &cls, date).await?; }
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// A fixed-time reading saves only who was seen. Absent is never decided without a teacher,
-/// and marks a teacher already made are left alone.
-async fn save_scheduled(app: &App, job: Uuid, cls: &str, date: NaiveDate) -> Result<()> {
-    let (seen, total): (i64, i64) = sqlx::query_as(
-        "select jsonb_array_length(present)::bigint, (select count(*) from profiles where role = 'student' and cls = $2)
-         from camera_jobs where id = $1")
-        .bind(job).bind(cls).fetch_one(&app.db).await?;
-    // Nobody recognised (class not in yet, or a holiday): leave it for the next try.
-    if seen == 0 { return Ok(()); }
+/// Puts the day's pictures together. A student seen in two or more is marked present. Absent is never
+/// decided without a teacher, and marks a teacher already made are left alone.
+async fn save_scheduled(app: &App, cls: &str, date: NaiveDate) -> Result<()> {
+    let (shots, taken): (i32, i64) = sqlx::query_as(
+        "select s.shots, (select count(*) from camera_jobs where cls = $1 and scheduled and status = 'done' and faces > 0
+            and (created_at at time zone $3)::date = $2) from camera_schedule s where s.cls = $1")
+        .bind(cls).bind(date).bind(&app.timezone).fetch_optional(&app.db).await?.unwrap_or((1, 0));
     sqlx::query("insert into attendance (student_id, on_date, status, cls, method)
-                 select v::uuid, $2, 'P', $3, 'camera' from camera_jobs j, jsonb_array_elements_text(j.present) v where j.id = $1
+                 select v::uuid, $2, 'P', $1, 'camera' from camera_jobs j, jsonb_array_elements_text(j.present) v
+                 where j.cls = $1 and j.status = 'done' and (j.created_at at time zone $3)::date = $2
+                 group by v having count(*) >= $4
                  on conflict (student_id, on_date) do nothing")
-        .bind(job).bind(date).bind(cls).execute(&app.db).await?;
-    sqlx::query("update camera_schedule set done_on = $2 where cls = $1").bind(cls).bind(date).execute(&app.db).await?;
+        .bind(cls).bind(date).bind(&app.timezone).bind(i64::from(shots.min(2))).execute(&app.db).await?;
+    if taken < i64::from(shots) { return Ok(()); }
+    // All pictures are in: tell the teacher once.
+    let first = sqlx::query("update camera_schedule set done_on = $2 where cls = $1 and done_on is distinct from $2")
+        .bind(cls).bind(date).execute(&app.db).await?.rows_affected() > 0;
+    if !first { return Ok(()); }
+    let (seen, total): (i64, i64) = sqlx::query_as(
+        "select (select count(*) from attendance where cls = $1 and on_date = $2 and status <> 'A'),
+                (select count(*) from profiles where role = 'student' and cls = $1)")
+        .bind(cls).bind(date).fetch_one(&app.db).await?;
     let teachers: Vec<Uuid> = sqlx::query_scalar("select teacher_id from class_incharge where cls = $1")
         .bind(cls).fetch_all(&app.db).await?;
-    let title = format!("{cls}: {seen} of {total} seen. Please check the rest.");
+    let title = format!("{cls}: {seen} of {total} present. Please check the rest.");
     app.push(teachers.into_iter().map(|id| Message { student: id, title: title.clone(), href: "/teacher".into() }).collect());
     Ok(())
 }
