@@ -1,33 +1,107 @@
-import { useState } from 'react';
-import { View, TextInput, KeyboardAvoidingView, ScrollView } from 'react-native';
+import { useRef, useState } from 'react';
+import { Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { T, Button } from './kit';
 import { C, F } from './theme';
-import Art from './Art';
+import { Appear, useReduceMotion } from './motion';
+import SchoolScene from './loginArt';
 import { signIn } from '../api';
+import { SCHOOL_NAME } from '../data';
 
-const input = { height: 52, borderRadius: 16, backgroundColor: C.card, paddingHorizontal: 16, fontFamily: F.r, fontSize: 15, color: C.ink };
+const native = Platform.OS !== 'web';
+
+function Field({ icon, label, right, ...p }) {
+  const [on, setOn] = useState(false);
+  return (
+    <View style={[s.field, on && s.fieldOn]}>
+      <Ionicons name={icon} size={20} color={on ? C.primary : C.mute} />
+      <TextInput style={s.input} placeholder={label} accessibilityLabel={label} placeholderTextColor={C.mute}
+        onFocus={() => setOn(true)} onBlur={() => setOn(false)} {...p} />
+      {right}
+    </View>
+  );
+}
 
 export default function Login({ onSignedIn }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [show, setShow] = useState(false);
+  const [help, setHelp] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const passwordBox = useRef(null);
+  const [shake] = useState(() => new Animated.Value(0));
+  const reduce = useReduceMotion();
+  const { width } = useWindowDimensions();
+  const inset = useSafeAreaInsets();
+  const wide = Math.min(width, 480);
+
   const submit = async () => {
     if (!email.trim() || !password || busy) return;
     setBusy(true); setError(null);
     try { await signIn(email.trim(), password); onSignedIn(); }
-    catch (e) { setError(e.message); setBusy(false); }
+    catch (e) {
+      setError(e.message); setBusy(false);
+      // A short shake says "not that one" without reading.
+      if (!reduce) Animated.sequence([10, -10, 7, -7, 0].map((toValue) => Animated.timing(shake, { toValue, duration: 55, useNativeDriver: native }))).start();
+    }
   };
+
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24, gap: 12 }}>
-      <View style={{ alignItems: 'center' }}><Art name="docs" width={200} /></View>
-      <T s={28} w="b" style={{ textAlign: 'center', marginBottom: 8 }}>Sign in</T>
-      <TextInput style={input} value={email} onChangeText={setEmail} placeholder="School email" accessibilityLabel="School email" placeholderTextColor={C.mute} autoCapitalize="none" autoComplete="email" keyboardType="email-address" />
-      <TextInput style={input} value={password} onChangeText={setPassword} placeholder="Password" accessibilityLabel="Password" placeholderTextColor={C.mute} secureTextEntry autoComplete="current-password" onSubmitEditing={submit} />
-      {error && <T s={13} c={C.bad}>{error}</T>}
-      <Button icon="log-in-outline" title={busy ? 'Signing in' : 'Sign in'} disabled={busy || !email.trim() || !password} onPress={submit} />
+      <ScrollView keyboardShouldPersistTaps="handled" bounces={false} contentContainerStyle={{ flexGrow: 1, alignItems: 'center' }}>
+        <View style={{ width: wide, flexGrow: 1 }}>
+          <View style={[s.sky, { paddingTop: inset.top + 24 }]}>
+            <Appear style={{ alignItems: 'center', gap: 4, paddingHorizontal: 24 }}>
+              <T s={24} w="b" c="#fff" style={{ textAlign: 'center' }}>{SCHOOL_NAME}</T>
+              <T s={13} c="#C5CAE8">Your school day, in one place</T>
+            </Appear>
+            <SchoolScene width={wide} />
+          </View>
+          <View style={[s.panel, { paddingBottom: 24 + inset.bottom }]}>
+            <Appear delay={120}>
+              <T s={22} w="b">Welcome back</T>
+              <T s={13} c={C.mute}>Sign in with your school email</T>
+            </Appear>
+            <Appear delay={220}>
+              <Animated.View style={{ gap: 12, transform: [{ translateX: shake }] }}>
+                <Field icon="mail-outline" label="School email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
+                  autoComplete="email" keyboardType="email-address" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => passwordBox.current?.focus()} />
+                <Field icon="lock-closed-outline" label="Password" ref={passwordBox} value={password} onChangeText={setPassword} secureTextEntry={!show}
+                  autoCapitalize="none" autoComplete="current-password" returnKeyType="go" onSubmitEditing={submit}
+                  right={(
+                    <Pressable accessibilityRole="button" accessibilityLabel={show ? 'Hide password' : 'Show password'} onPress={() => setShow(!show)} hitSlop={12}>
+                      <Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={20} color={C.mute} />
+                    </Pressable>
+                  )} />
+              </Animated.View>
+            </Appear>
+            {error && (
+              <View accessibilityRole="alert" style={s.error}>
+                <Ionicons name="alert-circle" size={18} color={C.bad} />
+                <T s={13} c={C.bad} style={{ flex: 1 }}>{error}</T>
+              </View>
+            )}
+            <Appear delay={320} style={{ gap: 14 }}>
+              <Button icon="arrow-forward" title={busy ? 'Signing in…' : 'Sign in'} disabled={busy || !email.trim() || !password} onPress={submit} />
+              <Pressable accessibilityRole="button" onPress={() => setHelp(!help)} hitSlop={10} style={{ alignItems: 'center' }}>
+                <T s={13} w="m" c={C.primary}>Forgot password?</T>
+              </Pressable>
+              {help && <T s={13} c={C.mute} style={{ textAlign: 'center' }}>Ask the school office for a new password.</T>}
+            </Appear>
+          </View>
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
+
+const s = StyleSheet.create({
+  sky: { backgroundColor: C.ink, gap: 8, paddingBottom: 16 },
+  panel: { flexGrow: 1, backgroundColor: C.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, marginTop: -16, padding: 24, gap: 16 },
+  field: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 56, borderRadius: 18, backgroundColor: C.card, paddingHorizontal: 16, borderWidth: 1.5, borderColor: C.line },
+  fieldOn: { borderColor: C.primary },
+  input: { flex: 1, minWidth: 0, height: '100%', fontFamily: F.r, fontSize: 15, color: C.ink, outlineWidth: 0 },
+  error: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FCE5E3', borderRadius: 14, padding: 12 },
+});
