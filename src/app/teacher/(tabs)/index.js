@@ -173,7 +173,7 @@ export default function TeacherHome() {
         {actions.map(([label, art, open, badge], n) => (
           <Appear key={label} delay={n * 40} style={s.cell}>
             <Pressable accessibilityRole="button" onPress={open} style={({ pressed }) => [s.tile, pressed && { transform: [{ scale: 0.93 }] }]}>
-              <Picture name={art} size={54} />
+              <Picture name={art} />
               <T s={11} w="m" numberOfLines={1}>{label}</T>
               {badge > 0 && <View style={s.count}><T s={10} w="b" c="#fff">{badge > 9 ? '9+' : badge}</T></View>}
             </Pressable>
@@ -183,7 +183,7 @@ export default function TeacherHome() {
 
       {others.map((c) => (
         <Card key={c.cls} style={st.row} onPress={() => router.push('/teacher/timetable')}>
-          <Picture name="students" size={40} />
+          <Picture name="students" size={26} color={C.primary} />
           <View style={{ flex: 1 }}>
             <T w="b" s={15}>{c.cls}</T>
           </View>
@@ -229,5 +229,5 @@ const s = StyleSheet.create({
   stat: { flex: 1, padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
   cell: { width: '23.5%' },
-  tile: { alignItems: 'center', paddingVertical: 6, gap: 6 },
+  tile: { alignItems: 'center', paddingVertical: 10, gap: 8 },
 });

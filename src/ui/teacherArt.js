@@ -51,14 +51,19 @@ export function Board({ done, width = 110 }) {
   );
 }
 
-const art = {
-  attendance: <G><Rect x="10" y="12" width="44" height="44" rx="10" fill="#DFF4EC" /><Path d="M20 34l8 8 17-18" stroke="#13875F" strokeWidth="6" fill="none" strokeLinecap="round" strokeLinejoin="round" /></G>,
-  homework: <G><Rect x="14" y="8" width="36" height="48" rx="8" fill="#E9ECFC" /><Path d="M22 22h20M22 32h20M22 42h12" stroke="#3546D0" strokeWidth="4" strokeLinecap="round" /><Circle cx="48" cy="48" r="11" fill="#FFC629" /><Path d="M48 43v10M43 48h10" stroke="#151D45" strokeWidth="3" strokeLinecap="round" /></G>,
-  grade: <G><Circle cx="32" cy="27" r="20" fill="#FFC629" /><Path d="M22 42l-5 17 15-7 15 7-5-17z" fill="#D63F35" /><Path d="M32 15l4 8 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1z" fill="#fff" /></G>,
-  leave: <G><Path d="M8 34q24-36 48 0z" fill="#C23A78" /><Path d="M32 18v34q0 7-8 5" stroke="#151D45" strokeWidth="4" fill="none" strokeLinecap="round" /></G>,
-  announce: <G><Path d="M10 26h10l24-14v40L20 38H10z" fill="#3546D0" /><Path d="M18 40l4 16h9l-4-15z" fill="#151D45" /><Path d="M50 24q7 8 0 16" stroke="#FFC629" strokeWidth="5" fill="none" strokeLinecap="round" /></G>,
-  students: <G><Circle cx="24" cy="24" r="11" fill="#F2C8A0" /><Path d="M6 54c2-24 34-24 36 0z" fill="#3546D0" /><Circle cx="44" cy="28" r="9" fill="#D9A273" /><Path d="M32 55c1-20 27-20 28 0z" fill="#13875F" /></G>,
-  calendar: <G><Rect x="9" y="13" width="46" height="43" rx="9" fill="#FFF0D6" /><Path d="M9 25v-3a9 9 0 0 1 9-9h28a9 9 0 0 1 9 9v3z" fill="#B86E00" /><Circle cx="23" cy="37" r="4" fill="#B86E00" /><Circle cx="39" cy="37" r="4" fill="#D63F35" /><Circle cx="23" cy="48" r="4" fill="#B86E00" /></G>,
-  salary: <G><Rect x="8" y="18" width="48" height="36" rx="9" fill="#7A45C4" /><Rect x="36" y="29" width="22" height="14" rx="6" fill="#fff" /><Circle cx="43" cy="36" r="3" fill="#FFC629" /><Circle cx="24" cy="15" r="9" fill="#FFC629" /></G>,
+// Thin line icons on a 24 x 24 grid, all one weight and one colour.
+const lines = {
+  attendance: 'M9 4.5H7A2 2 0 0 0 5 6.5V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6.5a2 2 0 0 0-2-2h-2M10 3h4a1 1 0 0 1 1 1v1.5a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8.8 13.8l2.2 2.2 4.4-4.6',
+  homework: 'M5 18.5v-13A2.5 2.5 0 0 1 7.500 3H19v13H7.500a2.500 2.500 0 0 0 0 5H19v-5M9 7.500h6M9 11h4',
+  grade: 'M12 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM8.6 14l-1.4 7 4.8-2.6 4.8 2.6-1.4-7M9.6 9l1.7 1.7 3.1-3.2',
+  leave: 'M7 5h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zM4 10h16M8.5 3v4M15.5 3v4M9.5 15.5h5',
+  announce: 'M4 10v4a1.5 1.5 0 0 0 1.5 1.5H8l9 4.5V4L8 8.500H5.500A1.5 1.5 0 0 0 4 10zM8 15.5l1.5 5h2.5l-1.3-3.8M20 9.5a4 4 0 0 1 0 5',
+  students: 'M9 4.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7zM2.500 20c0-3.6 2.9-5.800 6.500-5.800s6.500 2.200 6.500 5.800M16 4.800a3.500 3.500 0 0 1 0 6.400M17.500 14.500c2.500.600 4 2.600 4 5.500',
+  calendar: 'M7 5h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zM4 10h16M8.500 3v4M15.500 3v4M8 14h.01M12 14h.01M16 14h.01M8 17.500h.01M12 17.500h.01',
+  salary: 'M6 6h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h10v2M21 11h-4.500a2 2 0 0 0 0 4H21',
 };
-export const Picture = ({ name, size = 44 }) => <Svg width={size} height={size} viewBox="0 0 64 64" aria-hidden>{art[name]}</Svg>;
+export const Picture = ({ name, size = 30, color = C.ink }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
+    <Path d={lines[name]} stroke={color} strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
