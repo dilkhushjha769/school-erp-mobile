@@ -37,6 +37,7 @@ export default function RollCall() {
           : c.marked ? [`${c.students - c.marked} to check`, C.warn]
           : ['Not marked', C.mute];
         return (
+          <Card key={c.cls} style={[st.row, { gap: 14 }]}
             onPress={() => router.push({ pathname: '/teacher/attendance', params: { cls: c.cls } })}>
             <Ring value={c.students ? c.present / c.students : 0} size={64} width={7} color={C.good} label={`${c.present} of ${c.students} present`}>
               <T s={13} w="b">{`${c.present}/${c.students}`}</T>
