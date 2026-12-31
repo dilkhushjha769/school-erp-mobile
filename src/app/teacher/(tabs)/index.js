@@ -59,7 +59,7 @@ export default function TeacherHome() {
     ['Grade', 'grade', () => router.push('/teacher/requests?tab=submissions'), ungraded],
     ['Leaves', 'leave', () => router.push('/teacher/requests?tab=leaves'), leaves.length],
     ['Announce', 'announce', () => router.push('/teacher/notice'), 0],
-    ['Students', 'students', () => router.push('/teacher/students'), 0],
+    ['Classes', 'students', () => router.push('/teacher/classes'), 0],
     ['Calendar', 'calendar', () => router.push('/teacher/calendar'), 0],
     ['Salary', 'salary', () => router.push('/teacher/salary'), 0],
   ];
@@ -182,7 +182,7 @@ export default function TeacherHome() {
       </View>
 
       {others.map((c) => (
-        <Card key={c.cls} style={st.row} onPress={() => router.push('/teacher/timetable')}>
+        <Card key={c.cls} style={st.row} onPress={() => router.push('/teacher/classes')}>
           <Picture name="students" size={26} color={C.primary} />
           <View style={{ flex: 1 }}>
             <T w="b" s={15}>{c.cls}</T>

@@ -5,14 +5,14 @@ import { Screen, Card, T, Section, Badge, st } from '../../ui/kit';
 import { C, SUBJECTS } from '../../ui/theme';
 import { NOW, timetable } from '../../data';
 import Avatar from '../../ui/Avatar';
-import Icon from '../../ui/Icon';
+import StudentIcon from '../../ui/studentArt';
 import { useStore } from '../../store';
 
 const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
 // [two-line label, icon, route]
 const links = [
-  ['My\nattendance', 'attendance', '/attendance'], ['Submit\nwork', 'work', '/assignments'],
-  ['Exam\nmarks', 'marks', '/marks'], ['School\ncalendar', 'calendar', '/calendar'],
+  ['My\nattendance', 'attendance', '/attendance'], ['Submit\nwork', 'homework', '/assignments'],
+  ['Exam\nmarks', 'grade', '/marks'], ['School\ncalendar', 'calendar', '/calendar'],
   ['Pay\nfees', 'fees', '/fees'], ['My\ndocuments', 'documents', '/documents'],
   ['Apply\nleave', 'leave', '/leave'], ['Get\nhelp', 'help', '/help'],
 ];
@@ -76,7 +76,7 @@ export default function Home() {
       <View style={s.grid}>
         {links.map(([label, icon, href]) => (
           <Pressable key={href} accessibilityRole="button" style={({ pressed }) => [s.tile, pressed && { opacity: 0.5 }]} onPress={() => router.push(href)}>
-            <Icon name={icon} size={34} />
+            <StudentIcon name={icon} />
             <T s={12} style={{ textAlign: 'center', lineHeight: 17 }}>{label}</T>
           </Pressable>
         ))}

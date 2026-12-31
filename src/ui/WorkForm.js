@@ -28,8 +28,13 @@ const Field = ({ icon, label, value, open, onPress }) => (
 );
 
 // The sheet for new homework (now, later or weekly) and new quizzes. Mount it only while it is open.
-export default function WorkForm({ quiz, cls, subjects, busy, onSend, onClose }) {
+// With `batches`, homework can go to several classes at once; `onSend` gets the chosen list.
+export default function WorkForm({ quiz, cls, subjects: given, batches, picked, busy, onSend, onClose }) {
   const { bottom } = useSafeAreaInsets();
+  const [chosen, setChosen] = useState(picked ?? [cls]);
+  // Only subjects this teacher may set in every chosen batch.
+  const subjects = batches ? given.filter((id) => chosen.every((c) => batches.find((b) => b.cls === c)?.subjects.includes(id))) : given;
+  const toggleBatch = (c) => setChosen((list) => (list.includes(c) ? list.filter((x) => x !== c) : [...list, c]));
   const [subject, setSubject] = useState(null);
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(null);
@@ -41,7 +46,7 @@ export default function WorkForm({ quiz, cls, subjects, busy, onSend, onClose })
   const [picker, setPicker] = useState(null); // 'date', 'time' or none
   const names = subjects.map((id) => SUBJECTS[id].name);
   const auto = !quiz && when !== 'Now'; // `date` is then the day it is posted
-  const ready = subject && title.trim() && date && (!quiz || (Number(max) >= 1 && Number(max) <= 1000));
+  const ready = subjects.includes(subject) && chosen.length > 0 && title.trim() && date && (!quiz || (Number(max) >= 1 && Number(max) <= 1000));
   const toggle = (name) => setPicker(picker === name ? null : name);
   // A quiz may have been held last week.
   const min = today();
@@ -52,9 +57,10 @@ export default function WorkForm({ quiz, cls, subjects, busy, onSend, onClose })
   const send = () => {
     const item = { cls, subject, title: title.trim() };
     if (quiz) return onSend({ ...item, held_on: date, max: Number(max) });
-    if (auto) return onSend({ ...item, post_on: date, at: time, due_days: DUE[due], weekly: when === 'Every week', file }, true);
-    return onSend({ ...item, due_on: date, file });
+    if (auto) return onSend({ ...item, post_on: date, at: time, due_days: DUE[due], weekly: when === 'Every week', file }, true, chosen);
+    return onSend({ ...item, due_on: date, file }, false, chosen);
   };
+  const target = chosen.length === 1 ? chosen[0] : `${chosen.length} batches`;
   const heading = quiz ? 'New quiz' : 'New homework';
 
   return (
@@ -65,13 +71,27 @@ export default function WorkForm({ quiz, cls, subjects, busy, onSend, onClose })
           <View style={[st.row, { padding: 16, paddingBottom: 8 }]}>
             <View style={{ flex: 1 }}>
               <T s={18} w="b">{heading}</T>
-              <T s={12} c={C.mute}>{cls}</T>
+              <T s={12} c={C.mute}>{target}</T>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={onClose} style={st.back}>
               <Ionicons name="close" size={24} color={C.ink} />
             </Pressable>
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, paddingHorizontal: 16, paddingBottom: 12 }}>
+            {batches?.length > 1 && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {batches.map((b) => {
+                  const on = chosen.includes(b.cls);
+                  return (
+                    <Pressable key={b.cls} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => toggleBatch(b.cls)}
+                      style={[st.chip, { flexDirection: 'row', gap: 6, backgroundColor: on ? C.ink : C.bg }]}>
+                      <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={16} color={on ? C.bus : C.mute} />
+                      <T s={13} w="m" c={on ? '#fff' : C.mute}>{b.cls}</T>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
             <Chips items={names} value={subject && SUBJECTS[subject].name} onChange={(n) => setSubject(subjects[names.indexOf(n)])} />
             <TextInput style={input} value={title} onChangeText={setTitle} maxLength={100} placeholder="Title" placeholderTextColor={C.mute} accessibilityLabel="Title" />
             {!quiz && (file ? (
@@ -108,7 +128,7 @@ export default function WorkForm({ quiz, cls, subjects, busy, onSend, onClose })
             )}
           </ScrollView>
           <View style={{ padding: 16, paddingTop: 8, paddingBottom: 16 + bottom }}>
-            <Button icon="paper-plane-outline" title={auto ? 'Set automation' : `Send to ${cls}`} disabled={!ready || busy} onPress={send} />
+            <Button icon="paper-plane-outline" title={auto ? 'Set automation' : `Send to ${target}`} disabled={!ready || busy} onPress={send} />
           </View>
         </View>
       </KeyboardAvoidingView>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { Screen, Card, T, Chips, Badge, st } from '../ui/kit';
+import ReportCards from '../ui/ReportCards';
 import { C, SUBJECTS } from '../ui/theme';
 import { marks, MAX } from '../data';
 
@@ -13,6 +14,7 @@ export default function Marks() {
   const percent = Math.round((list.reduce((n, [, v]) => n + v, 0) / (list.length * MAX)) * 100);
   return (
     <Screen title="Marks" back>
+      <ReportCards />
       <Chips items={Object.keys(marks)} value={exam} onChange={setExam} />
       <Card style={{ alignItems: 'center' }}>
         <View style={{ width: 150, height: 150, alignItems: 'center', justifyContent: 'center' }}>

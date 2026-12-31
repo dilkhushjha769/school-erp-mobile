@@ -51,7 +51,7 @@ export function useClassChoice({ all = false } = {}) {
   const current = mine.find((c) => c.cls === chosen) ?? mine[0] ?? null;
   // null while loading, '' when there is none
   const cls = current?.cls ?? (list ? '' : null);
-  return { admin: role === 'admin', cls, classes, current, setChosen };
+  return { admin: role === 'admin', cls, classes, list: list ? mine : null, current, setChosen };
 }
 
 export const ClassPicker = ({ cls, classes, setChosen }) =>

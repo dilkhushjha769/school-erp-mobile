@@ -9,6 +9,7 @@ import { useLoad, Loading, Empty, Soft, ClassPicker, useClassChoice, niceDay } f
 import { staff } from '../../../staff';
 import { ask } from '../../../ui/pick';
 import { useStore } from '../../../store';
+import sendWork from '../../../ui/sendWork';
 import WorkForm from '../../../ui/WorkForm';
 import openHomework from '../../../ui/openHomework';
 import { niceTime } from '../../../ui/ClockPicker';
@@ -30,10 +31,12 @@ export default function ClassWork() {
   const list = shown ? (quiz ? shown.quizzes : shown.homework) : [];
   const rules = (!quiz && shown?.rules) || [];
 
-  const send = async (item, auto) => {
-    const ok = await run(() => (quiz ? staff.addQuiz(item) : auto ? staff.addRule(item) : staff.addHomework(item)));
-    if (ok) { setAdding(false); celebrate(quiz ? 'Quiz added' : auto ? 'Automation set' : 'Homework added', cls); }
+  const send = async (item, auto, chosen) => {
+    let sent = [cls];
+    const ok = await run(async () => { if (quiz) await staff.addQuiz(item); else sent = await sendWork(item, auto, chosen); });
+    if (ok) { setAdding(false); celebrate(quiz ? 'Quiz added' : auto ? 'Automation set' : 'Homework added', sent.join(', ')); }
   };
+  const batches = (choice.list ?? []).map((c) => ({ cls: c.cls, subjects: choice.admin || c.incharge !== false ? IDS : c.subjects ?? [] }));
   const stop = async (rule) => {
     if (await ask('Stop this automation?', rule.title, 'Stop')) run(() => staff.deleteRule(rule.id));
   };
@@ -51,7 +54,7 @@ export default function ClassWork() {
       <Chips items={['Homework', 'Quizzes']} value={tab} onChange={(t) => { setTab(t); setAdding(false); }} />
 
       <Button icon="add" title={quiz ? 'New quiz' : 'New homework'} disabled={!cls} onPress={() => setAdding(true)} />
-      {adding && <WorkForm quiz={quiz} cls={cls} subjects={allowed} busy={busy} onSend={send} onClose={() => setAdding(false)} />}
+      {adding && <WorkForm quiz={quiz} cls={cls} subjects={quiz ? allowed : IDS} batches={quiz ? undefined : batches} busy={busy} onSend={send} onClose={() => setAdding(false)} />}
 
       {rules.length > 0 && <Section title="Automations" />}
       {rules.map((r) => (

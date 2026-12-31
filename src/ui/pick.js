@@ -45,6 +45,16 @@ export async function takePhoto() {
   }
 }
 
+// A whole photo from the gallery, not cropped.
+export async function pickPhoto() {
+  try {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
+    if (r.canceled) return null;
+    const a = r.assets[0];
+    return check({ name: a.fileName ?? `photo-${Date.now()}.jpg`, uri: a.uri, size: a.fileSize, mimeType: a.mimeType ?? 'image/jpeg' });
+  } catch { say('Could not open gallery', 'Please try again.'); return null; }
+}
+
 // Square crop using the phone's own editor (not available on web).
 const editor = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], shape: 'oval', quality: 0.7 };
 const asFile = (r) => {

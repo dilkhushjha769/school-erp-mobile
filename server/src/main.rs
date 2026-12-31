@@ -5,6 +5,7 @@ mod error;
 mod files;
 mod finance;
 mod push;
+mod report;
 mod staff;
 mod student;
 
@@ -81,6 +82,11 @@ async fn main() {
         .route("/camera/jobs/{id}", post(attendance::camera_result))
         .route("/me/bus", get(bus::mine).put(bus::set))
         .route("/staff/bus", get(bus::skips))
+        .route("/staff/classes/students", get(report::class_list))
+        .route("/staff/students/{id}/report-cards", post(report::upload))
+        .route("/staff/report-cards/{id}", delete(report::remove))
+        .route("/report-cards/{id}/link", get(report::link))
+        .route("/me/report-cards", get(report::mine))
         .route("/me/state", get(student::state))
         .route("/me/profile", axum::routing::patch(student::update_profile))
         .route("/me/photo", post(student::set_photo).delete(student::remove_photo))
