@@ -38,7 +38,7 @@ function Upi() {
   );
 }
 
-const Pay = ({ title, rows, color }) => (
+const Pay = ({ title, rows, color }) => rows.length > 0 && (
   <>
     <Section title={title} />
     <Card style={{ gap: 14 }}>
