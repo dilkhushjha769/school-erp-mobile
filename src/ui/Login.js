@@ -66,7 +66,11 @@ export default function Login({ onSignedIn }) {
               <T s={24} w="b" c="#fff" style={{ textAlign: 'center' }}>{SCHOOL_NAME}</T>
               <T s={13} c="#C5CAE8">Your school day, in one place</T>
             </Appear>
-            <SchoolScene width={wide} />
+            <View>
+              <SchoolScene width={wide} />
+              {/* The road carries on under the panel, so its rounded corners show one colour. */}
+              <View style={s.road} />
+            </View>
           </View>
           <View style={[s.panel, { paddingBottom: 24 + inset.bottom }]}>
             <Appear delay={120}>
@@ -107,8 +111,9 @@ export default function Login({ onSignedIn }) {
 }
 
 const s = StyleSheet.create({
-  sky: { backgroundColor: C.ink, gap: 8, paddingBottom: 16 },
-  panel: { flexGrow: 1, backgroundColor: C.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, marginTop: -16, padding: 24, gap: 16 },
+  sky: { backgroundColor: C.ink, gap: 8 },
+  road: { height: 28, backgroundColor: '#2B356A' },
+  panel: { flexGrow: 1, backgroundColor: C.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, marginTop: -28, padding: 24, gap: 16 },
   field: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 56, borderRadius: 18, backgroundColor: C.card, paddingHorizontal: 16, borderWidth: 1.5, borderColor: C.line },
   fieldOn: { borderColor: C.primary, boxShadow: `0 0 0 4px ${C.soft}` },
   input: { flex: 1, minWidth: 0, height: '100%', fontFamily: F.r, fontSize: 15, color: C.ink, borderRadius: 10, outlineStyle: 'none' },
