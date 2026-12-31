@@ -5,6 +5,7 @@ mod error;
 mod faces;
 mod files;
 mod finance;
+mod inventory;
 mod push;
 mod report;
 mod staff;
@@ -133,6 +134,14 @@ async fn main() {
         .route("/finance/expenses", post(finance::add_expense))
         .route("/finance/payments/{id}", delete(finance::undo))
         .route("/finance/school", axum::routing::put(finance::set_school))
+        .route("/inventory", get(inventory::overview))
+        .route("/inventory/rooms", post(inventory::add_room))
+        .route("/inventory/rooms/{id}", delete(inventory::remove_room))
+        .route("/inventory/rooms/{room}/items/{item}", axum::routing::put(inventory::set_stock))
+        .route("/inventory/items", post(inventory::save_item))
+        .route("/inventory/items/{id}", delete(inventory::remove_item))
+        .route("/inventory/tasks", post(inventory::add_task))
+        .route("/inventory/tasks/{id}", patch(inventory::move_task).delete(inventory::remove_task))
         .layer(DefaultBodyLimit::max(files::MAX_BYTES + 64 * 1024))
         .layer(CompressionLayer::new())
         .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(60)))
