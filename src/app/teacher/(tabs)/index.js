@@ -2,19 +2,19 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, Card, T, Button, Section, st } from '../../../ui/kit';
+import { Screen, Card, T, Button, st } from '../../../ui/kit';
 import { C, SUBJECTS } from '../../../ui/theme';
 import Ring from '../../../ui/Ring';
 import Avatar from '../../../ui/Avatar';
 import { Appear } from '../../../ui/motion';
-import { Board, Float, Picture } from '../../../ui/teacherArt';
+import { Board, Picture } from '../../../ui/teacherArt';
 import { Wallet } from '../../../ui/financeArt';
 import { Soft, useLoad, niceDay } from '../../../ui/teacher';
 import { ask } from '../../../ui/pick';
 import { live } from '../../../api';
 import { busData } from '../../../busData';
 import { staff, today } from '../../../staff';
-import { dayIso, MONTHS } from '../../../ui/dates';
+import { dayIso } from '../../../ui/dates';
 import { dayPlan, toMins } from '../../../ui/teacherSchedule';
 import { useStore } from '../../../store';
 
@@ -22,8 +22,7 @@ const name = (p) => (p.subject === 'brk' ? 'Break' : SUBJECTS[p.subject].name);
 
 export default function TeacherHome() {
   const { profile, role } = useStore();
-  const date = today();
-  const iso = dayIso(date);
+  const iso = dayIso(today());
   const loadClasses = useCallback(() => staff.classes(dayIso(today())), []);
   const { data: classes, error, load } = useLoad(loadClasses);
   const { data: inbox, busy, run } = useLoad(staff.inbox);
@@ -41,7 +40,6 @@ export default function TeacherHome() {
   const { list: periods, current, upcoming, minutes } = dayPlan(rows ?? []);
   const hero = current ?? upcoming[0];
   const lessons = periods.filter((p) => p.subject !== 'brk');
-  const taught = lessons.filter((p) => toMins(p.end) <= minutes).length;
   const passed = current ? (minutes - toMins(current.start)) / (toMins(current.end) - toMins(current.start)) : 0;
 
   const leaves = inbox?.leaves.filter((x) => x.status === 'Waiting') ?? [];
@@ -82,7 +80,7 @@ export default function TeacherHome() {
           <Avatar profile={{ ...profile, name: displayName }} size={48} />
         </Pressable>
         <View style={{ flex: 1 }}>
-          <T s={12} c={C.mute}>{`${date.getDate()} ${MONTHS[date.getMonth()]} · ${greet}`}</T>
+          <T s={12} c={C.mute}>{greet}</T>
           <T s={22} w="b" numberOfLines={1}>{displayName}</T>
         </View>
         <Pressable accessibilityLabel={`Requests, ${waiting} waiting`} onPress={() => router.push('/teacher/requests')} style={s.bell}>
@@ -97,7 +95,7 @@ export default function TeacherHome() {
           <View style={{ flex: 1, gap: 4 }}>
             <View style={s.pill}><T s={11} w="b">{current ? `Now · ${toMins(current.end) - minutes}m left` : hero ? `Next · ${hero.start}` : lessons.length ? 'All done' : 'Free day'}</T></View>
             <T s={24} w="b" c="#fff">{hero ? name(hero) : lessons.length ? 'Nice work today' : 'No classes'}</T>
-            <T s={13} c="#C5CAE8">{hero ? [hero.cls, hero.room].filter(Boolean).join(' · ') : lessons.length ? `${lessons.length} classes taught` : 'Enjoy your time'}</T>
+            {hero && <T s={13} c="#C5CAE8">{[hero.cls, hero.room].filter(Boolean).join(' · ')}</T>}
           </View>
           <Board done={!hero} />
         </View>
@@ -106,7 +104,6 @@ export default function TeacherHome() {
 
       {lessons.length > 0 && (
         <>
-          <Section title={`Today · ${taught}/${lessons.length}`} action="Timetable" onAction={() => router.push('/teacher/timetable')} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
             {lessons.map((p) => {
               const sub = SUBJECTS[p.subject];
@@ -133,26 +130,20 @@ export default function TeacherHome() {
         const marked = c.students > 0 && c.marked >= c.students;
         return (
           <Appear key={c.cls} delay={n * 60}>
-            <Card style={{ gap: 14 }}>
-              <View style={[st.row, { gap: 16 }]}>
-                <Ring value={marked ? c.present / c.students : 0} size={92} width={10} color={C.good} label={marked ? `${c.present} of ${c.students} present` : 'Attendance not marked'}>
-                  <T s={20} w="b">{marked ? c.present : '–'}</T>
-                  <T s={10} c={C.mute}>{`of ${c.students}`}</T>
+            <Card>
+              <View style={[st.row, { gap: 14 }]}>
+                <Ring value={marked ? c.present / c.students : 0} size={72} width={8} color={C.good} label={marked ? `${c.present} of ${c.students} present` : 'Attendance not marked'}>
+                  <T s={15} w="b">{marked ? `${c.present}/${c.students}` : c.students}</T>
                 </Ring>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <T s={17} w="b">{c.cls}</T>
-                  <T s={12} c={marked ? C.good : C.warn} w="m">{marked ? `${c.students - c.present} absent today` : 'Attendance pending'}</T>
-                  {c.auto ? <T s={11} c={C.mute}>{`Camera at ${c.auto}`}</T> : null}
-                </View>
+                <T s={17} w="b" style={{ flex: 1 }}>{c.cls}</T>
+                {marked ? <Soft title="Edit" onPress={() => attendance(c.cls)} />
+                  : <Button icon="checkmark-done" title="Mark" onPress={() => attendance(c.cls)} style={{ paddingHorizontal: 20 }} />}
               </View>
-              {marked ? <Soft title="Edit attendance" onPress={() => attendance(c.cls)} />
-                : <Button icon="checkmark-done" title="Take attendance" onPress={() => attendance(c.cls)} />}
             </Card>
           </Appear>
         );
       })}
 
-      {(leaves.length > 0 || inboxLinks.length > 0) && <Section title="Needs you" />}
       {leaves.slice(0, 2).map((l) => (
         <Card key={l.id} style={st.row}>
           <Avatar profile={{ name: l.student }} size={42} color={C.soft} textColor={C.primary} />
@@ -171,27 +162,18 @@ export default function TeacherHome() {
       {inboxLinks.length > 0 && (
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {inboxLinks.map(([label, n, icon, color, tab]) => (
-            <Card key={tab} style={s.stat} onPress={() => router.push(`/teacher/requests?tab=${tab}`)}>
-              <Ionicons name={icon} size={20} color={color} />
-              <T s={22} w="b">{n}</T>
-              <T s={11} c={C.mute} numberOfLines={1}>{label}</T>
+            <Card key={tab} style={s.stat} accessibilityLabel={`${n} ${label}`} onPress={() => router.push(`/teacher/requests?tab=${tab}`)}>
+              <Ionicons name={icon} size={24} color={color} />
+              <T s={20} w="b">{n}</T>
             </Card>
           ))}
         </View>
       )}
-      {inbox && !waiting && !riders && (
-        <Card style={st.row}>
-          <Float by={4}><Ionicons name="sparkles" size={24} color={C.bus} /></Float>
-          <T s={14} w="m">You are all caught up</T>
-        </Card>
-      )}
-
-      <Section title="Quick actions" />
       <View style={s.grid}>
         {actions.map(([label, art, open, badge], n) => (
           <Appear key={label} delay={n * 40} style={s.cell}>
             <Pressable accessibilityRole="button" onPress={open} style={({ pressed }) => [s.tile, pressed && { transform: [{ scale: 0.93 }] }]}>
-              <Picture name={art} />
+              <Picture name={art} size={54} />
               <T s={11} w="m" numberOfLines={1}>{label}</T>
               {badge > 0 && <View style={s.count}><T s={10} w="b" c="#fff">{badge > 9 ? '9+' : badge}</T></View>}
             </Pressable>
@@ -199,13 +181,11 @@ export default function TeacherHome() {
         ))}
       </View>
 
-      {others.length > 0 && <Section title="Also teaching" />}
       {others.map((c) => (
         <Card key={c.cls} style={st.row} onPress={() => router.push('/teacher/timetable')}>
           <Picture name="students" size={40} />
           <View style={{ flex: 1 }}>
             <T w="b" s={15}>{c.cls}</T>
-            <T s={12} c={C.mute}>{[(c.subjects ?? []).map((id) => SUBJECTS[id]?.name).filter(Boolean).join(', '), `${c.students} students`].filter(Boolean).join(' · ')}</T>
           </View>
           <Ionicons name="chevron-forward" size={18} color={C.mute} />
         </Card>
@@ -246,8 +226,8 @@ const s = StyleSheet.create({
   fill: { height: 6, borderRadius: 3, backgroundColor: C.bus },
   period: { width: 92, borderRadius: 20, padding: 12, gap: 4 },
   decide: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  stat: { flex: 1, padding: 14, gap: 2 },
+  stat: { flex: 1, padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
   cell: { width: '23.5%' },
-  tile: { backgroundColor: C.card, borderRadius: 18, alignItems: 'center', paddingVertical: 12, gap: 6 },
+  tile: { alignItems: 'center', paddingVertical: 6, gap: 6 },
 });
