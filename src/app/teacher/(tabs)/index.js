@@ -223,6 +223,19 @@ export default function TeacherHome() {
         </Card>
       )}
 
+      {role === 'admin' && (
+        <Card style={st.row} onPress={() => router.push('/teacher/library')}>
+          <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="library" size={22} color={C.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <T w="b" s={15}>Library</T>
+            <T s={12} c={C.mute}>Books, issue and fines</T>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={C.mute} />
+        </Card>
+      )}
+
       <Card style={st.row} onPress={() => router.push('/teacher/inventory')}>
         <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="cube" size={22} color={C.primary} />

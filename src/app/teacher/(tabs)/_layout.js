@@ -10,5 +10,6 @@ const tabs = [
 export default function TeacherTabs() {
   const { role } = useStore();
   if (role === 'finance') return <Redirect href="/teacher/finance" />;
+  if (role === 'librarian') return <Redirect href="/teacher/library" />;
   return <TabBar tabs={tabs} />;
 }

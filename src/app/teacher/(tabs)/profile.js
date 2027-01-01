@@ -135,6 +135,7 @@ export default function TeacherProfile() {
         : (
           <>
             {role !== 'admin' && <Button icon="wallet" title="Admin finance (demo)" onPress={() => { setDemoRole('admin'); router.push('/teacher/finance'); }} />}
+            <Button icon="library" title="Librarian panel (demo)" onPress={() => { setDemoRole('librarian'); router.push('/teacher/library'); }} />
             <Button icon="swap-horizontal" title="Student view (demo)" onPress={() => setDemoRole('student')} />
           </>
         )}

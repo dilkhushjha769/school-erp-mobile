@@ -66,6 +66,15 @@ export default function Home() {
         <Ionicons name="chevron-forward" size={20} color={C.ink} />
       </Card>
 
+      <Card style={st.row} onPress={() => router.push('/library')}>
+        <StudentIcon name="library" size={40} />
+        <View style={{ flex: 1 }}>
+          <T w="b">My library</T>
+          <T s={12} c={C.mute}>My books, reserve and e-library</T>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={C.mute} />
+      </Card>
+
       <View style={s.grid}>
         {links.map(([label, icon, href]) => (
           <Pressable key={href} accessibilityRole="button" style={({ pressed }) => [s.tile, pressed && { opacity: 0.5 }]} onPress={() => router.push(href)}>

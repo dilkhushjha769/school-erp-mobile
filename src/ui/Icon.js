@@ -14,13 +14,14 @@ const icons = {
   students: ['M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z M3 20v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1', 'M16 4.5a3.5 3.5 0 0 1 0 6.5 M18 14.5a5 5 0 0 1 3 4.5v1'],
   announce: ['M4 10v4a1 1 0 0 0 1 1h3l9 4V5l-9 4H5a1 1 0 0 0-1 1z M9 15l1 5h2.5', 'M20 9.5a4 4 0 0 1 0 5'],
   salary: ['M4 7h15a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a2 2 0 0 1 2-2h11v3', 'M20 11.5h-4a2 2 0 0 0 0 4h4'],
+  library: ['M4 4h4v16H4z M8 4h4v16H8z', 'M13.5 5.5l4-1 3.5 15-4 1z'],
   help: ['M4 5h16v11H10l-5 4v-4H4z', 'M8 10.5h.5 M12 10.5h.5 M16 10.5h.5'],
 };
 
 // Screen title -> icon
 export const FEATURES = {
   Attendance: 'attendance', Assignments: 'work', Marks: 'marks', 'Academic calendar': 'calendar',
-  Fees: 'fees', Student: 'students', Calendar: 'calendar', Requests: 'documents', 'Send notice': 'announce', Salary: 'salary', Documents: 'documents', Leave: 'leave', Help: 'help',
+  Fees: 'fees', Student: 'students', Calendar: 'calendar', Requests: 'documents', 'Send notice': 'announce', Salary: 'salary', Documents: 'documents', Leave: 'leave', Help: 'help', Library: 'library',
 };
 
 export default function Icon({ name, size = 32 }) {
