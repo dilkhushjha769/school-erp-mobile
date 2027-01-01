@@ -127,6 +127,8 @@ const post = async (path, fields = {}, file) => call(path, { method: 'POST', bod
 
 const sendJson = (path, method, value) => call(path, { method, body: JSON.stringify(value), type: 'application/json' });
 
+const query = (o) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v ?? '')}`).join('&');
+
 export const api = {
   me: () => call('/me'),
   setPassword: (password) => sendJson('/me/password', 'POST', { password }),
@@ -203,6 +205,34 @@ export const api = {
   addTask: (task) => sendJson('/inventory/tasks', 'POST', task),
   moveTask: (id, change) => sendJson(`/inventory/tasks/${id}`, 'PATCH', change),
   removeTask: (id) => call(`/inventory/tasks/${id}`, { method: 'DELETE' }),
+  library: () => call('/library'),
+  libBooks: (s) => call(`/library/books?${query(s)}`),
+  libBook: (id) => call(`/library/books/${id}`),
+  libSaveBook: (book) => sendJson('/library/books', 'POST', book),
+  libImport: (books) => sendJson('/library/books/import', 'POST', { books }),
+  libRemoveBook: (id) => call(`/library/books/${id}`, { method: 'DELETE' }),
+  libAddCopies: (id, count) => sendJson(`/library/books/${id}/copies`, 'POST', { count }),
+  libSetCopy: (id, status) => sendJson(`/library/copies/${id}`, 'PATCH', { status }),
+  libMembers: (q) => call(`/library/members?${query({ q })}`),
+  libMember: (id) => call(`/library/members/${id}`),
+  libBlock: (id, reason) => sendJson(`/library/members/${id}/block`, 'PUT', { reason }),
+  libLoans: (s) => call(`/library/loans?${query(s)}`),
+  libIssue: (loan) => sendJson('/library/loans', 'POST', loan),
+  libReturn: (id, condition) => sendJson(`/library/loans/${id}/return`, 'POST', { condition }),
+  libRenew: (id) => call(`/library/loans/${id}/renew`, { method: 'POST' }),
+  libFine: (id, action, note) => sendJson(`/library/loans/${id}/fine`, 'POST', { action, note }),
+  libCancelHold: (id) => call(`/library/holds/${id}`, { method: 'DELETE' }),
+  libAnswer: (id, status) => sendJson(`/library/suggestions/${id}`, 'PATCH', { status }),
+  libAddResource: (resource) => sendJson('/library/resources', 'POST', resource),
+  libRemoveResource: (id) => call(`/library/resources/${id}`, { method: 'DELETE' }),
+  libSettings: (settings) => sendJson('/library/settings', 'PUT', settings),
+  libAnnounce: (title, cls) => sendJson('/library/notices', 'POST', { title, cls }),
+  libRemind: () => call('/library/remind', { method: 'POST' }),
+  myLibrary: (s) => call(`/me/library?${query(s)}`),
+  libReserve: (book_id) => sendJson('/me/library/holds', 'POST', { book_id }),
+  libMyCancel: (id) => call(`/me/library/holds/${id}`, { method: 'DELETE' }),
+  libMyRenew: (id) => call(`/me/library/loans/${id}/renew`, { method: 'POST' }),
+  libSuggest: (suggestion) => sendJson('/me/library/suggestions', 'POST', suggestion),
   mySkips: () => call('/me/bus'),
   setTrip: (trip) => sendJson('/me/bus', 'PUT', trip),
   busSkips: () => call('/staff/bus'),

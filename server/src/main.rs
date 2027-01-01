@@ -7,6 +7,7 @@ mod faces;
 mod files;
 mod finance;
 mod inventory;
+mod library;
 mod push;
 mod report;
 mod staff;
@@ -82,6 +83,7 @@ async fn main() {
     };
 
     tokio::spawn(staff::run_rules(app.clone()));
+    tokio::spawn(library::run_daily(app.clone()));
 
     let routes = Router::new()
         .route("/health", get(|| async { "ok" }))
@@ -172,6 +174,31 @@ async fn main() {
         .route("/inventory/items/{id}", delete(inventory::remove_item))
         .route("/inventory/tasks", post(inventory::add_task))
         .route("/inventory/tasks/{id}", patch(inventory::move_task).delete(inventory::remove_task))
+        .route("/library", get(library::overview))
+        .route("/library/books", get(library::books).post(library::save_book))
+        .route("/library/books/import", post(library::import))
+        .route("/library/books/{id}", get(library::book).delete(library::remove_book))
+        .route("/library/books/{id}/copies", post(library::add_copies))
+        .route("/library/copies/{id}", patch(library::set_copy))
+        .route("/library/members", get(library::members))
+        .route("/library/members/{id}", get(library::member))
+        .route("/library/members/{id}/block", axum::routing::put(library::block))
+        .route("/library/loans", get(library::loans).post(library::issue))
+        .route("/library/loans/{id}/return", post(library::give_back))
+        .route("/library/loans/{id}/renew", post(library::renew))
+        .route("/library/loans/{id}/fine", post(library::settle))
+        .route("/library/holds/{id}", delete(library::cancel_hold))
+        .route("/library/suggestions/{id}", patch(library::answer))
+        .route("/library/resources", post(library::add_resource))
+        .route("/library/resources/{id}", delete(library::remove_resource))
+        .route("/library/settings", axum::routing::put(library::save_settings))
+        .route("/library/notices", post(library::announce))
+        .route("/library/remind", post(library::remind))
+        .route("/me/library", get(library::mine))
+        .route("/me/library/holds", post(library::reserve))
+        .route("/me/library/holds/{id}", delete(library::my_cancel))
+        .route("/me/library/loans/{id}/renew", post(library::my_renew))
+        .route("/me/library/suggestions", post(library::suggest))
         .layer(DefaultBodyLimit::max(files::MAX_BYTES + 64 * 1024))
         .layer(axum::middleware::map_response(private))
         .layer(CompressionLayer::new())
