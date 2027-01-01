@@ -1,26 +1,32 @@
 // The student's library: my books, find and reserve, e-library and rules.
 import { useCallback, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, T, Button, Chips, Section, st } from '../ui/kit';
-import { Loading, Soft, Empty, useLoad, niceDay } from '../ui/teacher';
+import { Loading, Soft, useLoad, niceDay } from '../ui/teacher';
 import { Search, Field, Tag, Small, Loan, useSettled } from '../ui/libraryKit';
+import { LibIcon, Cover, Shelf, Nothing, Bounce, Count, Dots } from '../ui/libraryArt';
+import { Sheet } from '../ui/financeSheets';
+import { Appear } from '../ui/motion';
+import { dayIso } from '../ui/dates';
+import { today } from '../staff';
 import { library } from '../ui/libraryData';
 import { ask, say } from '../ui/pick';
 import { useStore } from '../store';
 import { C } from '../ui/theme';
 
-const TABS = ['My books', 'Search', 'E-library', 'Info'];
+const TABS = [['My books', 'books'], ['Search', 'pages'], ['E-library', 'web'], ['Info', 'rules']];
 
 export default function StudentLibrary() {
   const { role, celebrate } = useStore();
-  const [tab, setTab] = useState(TABS[0]);
+  const [tab, setTab] = useState(TABS[0][0]);
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('All');
   const [page, setPage] = useState(0);
   const [wish, setWish] = useState('');
   const [author, setAuthor] = useState('');
+  const [picked, setPicked] = useState(null); // the book whose card is open
   const settled = useSettled(q);
   const job = useCallback(() => (role === 'student'
     ? library.mine({ q: settled, category: category === 'All' ? '' : category, page })
@@ -41,40 +47,63 @@ export default function StudentLibrary() {
 
   return (
     <Screen title="Library" back>
-      <Chips items={TABS} value={tab} onChange={setTab} />
+      {data && (
+        <Appear>
+          <Card style={x.hero}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Count value={now.length} s={40} w="b" c="#fff" />
+              <T s={13} c="#C5CAE8">{now.length === 1 ? 'book with you' : 'books with you'}</T>
+              {fines > 0 && <View style={x.fine}><T s={12} w="b">{`Fine ₹${fines}`}</T></View>}
+            </View>
+            <Shelf width={150} />
+          </Card>
+        </Appear>
+      )}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {TABS.map(([name, icon], i) => (
+          <Bounce key={name} label={name} delay={i * 50} style={{ flex: 1 }} onPress={() => setTab(name)}>
+            <View style={[x.tab, tab === name && x.tabOn]}>
+              <LibIcon name={icon} size={38} />
+              <T s={11} w="m" c={tab === name ? C.primary : C.ink}>{name}</T>
+            </View>
+          </Bounce>
+        ))}
+      </View>
       <Loading data={data} error={error} onRetry={load} />
       {data?.blocked && <Card style={{ backgroundColor: '#FCE5E3' }}><T s={13} c={C.bad}>{`Your library account is stopped: ${data.blocked}. Please see the librarian.`}</T></Card>}
 
       {data && tab === 'My books' && (
         <>
-          {fines > 0 && (
-            <Card style={[st.row, { backgroundColor: '#FFF0D6' }]}>
-              <Ionicons name="alert-circle" size={26} color={C.warn} />
-              <View style={{ flex: 1 }}><T w="b">{`Fine to pay: ₹${fines}`}</T><T s={12} c={C.mute}>Pay it at the library desk.</T></View>
-            </Card>
-          )}
           {now.map((l) => (
-            <Loan key={l.id} loan={l}>
-              {l.late === 0 && l.renewals < data.settings.max_renewals && <Small title="Renew" onPress={() => act(() => library.myRenew(l.id), 'Renewed')} />}
-            </Loan>
+            <Appear key={l.id}>
+              <Loan loan={l} today={dayIso(today())}>
+                {l.late === 0 && l.renewals < data.settings.max_renewals && <Small title="Renew" onPress={() => act(() => library.myRenew(l.id), 'Renewed')} />}
+              </Loan>
+            </Appear>
           ))}
           {!now.length && (
-            <Card style={{ gap: 12 }}>
-              <T c={C.mute}>You have no library books now.</T>
+            <>
+              <Nothing text="No books with you" />
               <Button icon="search" title="Find a book" onPress={() => setTab('Search')} />
-            </Card>
+            </>
           )}
           {data.holds.length > 0 && <Section title="Reserved" />}
           {data.holds.map((h) => (
-            <Card key={h.id} style={[st.row, { padding: 14 }]}>
-              <View style={{ flex: 1, gap: 2 }}>
-                <T s={14} w="m">{h.title}</T>
-                <T s={12} c={h.status === 'ready' ? C.good : C.mute}>{h.status === 'ready' ? `Ready. Collect by ${niceDay(h.ready_until)}` : `Waiting, number ${h.place} in line`}</T>
+            <Card key={h.id} style={[st.row, { padding: 12 }]}>
+              <Cover title={h.title} width={42} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <T s={14} w="m" numberOfLines={1}>{h.title}</T>
+                <View style={{ alignSelf: 'flex-start' }}>
+                  <Tag text={h.status === 'ready' ? `Collect by ${niceDay(h.ready_until)}` : `Number ${h.place} in line`} color={h.status === 'ready' ? C.good : C.warn} />
+                </View>
               </View>
-              <Small title="Cancel" color={C.bad} onPress={async () => { if (await ask('Cancel reservation?', h.title, 'Cancel it')) act(() => library.myCancel(h.id)); }} />
+              <Pressable accessibilityRole="button" accessibilityLabel={`Cancel ${h.title}`} hitSlop={10}
+                onPress={async () => { if (await ask('Cancel reservation?', h.title, 'Cancel it')) act(() => library.myCancel(h.id)); }}>
+                <Ionicons name="close-circle" size={28} color={C.line} />
+              </Pressable>
             </Card>
           ))}
-          {past.length > 0 && <Section title="History" />}
+          {past.length > 0 && <Section title="Read before" />}
           {past.map((l) => <Loan key={l.id} loan={l} />)}
         </>
       )}
@@ -83,20 +112,18 @@ export default function StudentLibrary() {
         <>
           <Search value={q} onChange={(v) => { setQ(v); setPage(0); }} label="Title or author" />
           <Chips items={['All', ...data.categories]} value={category} onChange={(v) => { setCategory(v); setPage(0); }} />
-          {data.books.rows.map((b) => {
-            const mine = now.some((l) => l.book_id === b.id) ? 'With you' : data.holds.some((h) => h.book_id === b.id) ? 'Reserved' : null;
-            return (
-              <Card key={b.id} style={[st.row, { padding: 14 }]}>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <T s={14} w="m">{b.title}</T>
-                  <T s={12} c={C.mute}>{[b.author, b.shelf && `Shelf ${b.shelf}`].filter(Boolean).join(' · ')}</T>
-                  <View style={{ alignSelf: 'flex-start' }}><Tag text={b.free ? `${b.free} available` : 'All out'} color={b.free ? C.good : C.bad} /></View>
+          <View style={x.covers}>
+            {data.books.rows.map((b, i) => (
+              <Bounce key={b.id} label={b.title} delay={Math.min(i, 9) * 40} style={x.cell} onPress={() => setPicked(b)}>
+                <View style={x.book}>
+                  <Cover title={b.title} width={64} />
+                  <T s={12} w="m" numberOfLines={2} style={{ textAlign: 'center', minHeight: 34 }}>{b.title}</T>
+                  <Dots free={b.free} total={b.copies} />
                 </View>
-                {mine ? <Tag text={mine} /> : !data.blocked && <Small title="Reserve" onPress={() => act(() => library.reserve(b.id), 'Reserved')} />}
-              </Card>
-            );
-          })}
-          {!data.books.rows.length && <Empty text="No books found. You can ask for it under Info." />}
+              </Bounce>
+            ))}
+          </View>
+          {!data.books.rows.length && <Nothing text="Not found. Ask for it in Info." icon="books" />}
           {data.books.total > 30 && (
             <View style={[st.row, { justifyContent: 'space-between' }]}>
               <Soft title="Previous" disabled={!page} onPress={() => setPage(page - 1)} />
@@ -108,28 +135,30 @@ export default function StudentLibrary() {
 
       {data && tab === 'E-library' && (
         <>
-          {data.resources.map((r) => (
-            <Card key={r.id} style={st.row} onPress={() => Linking.openURL(r.url).catch(() => say('Cannot open', r.url))}>
-              <Ionicons name="globe-outline" size={26} color={C.primary} />
-              <View style={{ flex: 1 }}><T s={14} w="m">{r.title}</T><T s={11} c={C.mute} numberOfLines={1}>{r.url}</T></View>
-              <Ionicons name="open-outline" size={18} color={C.mute} />
-            </Card>
+          {data.resources.map((r, i) => (
+            <Appear key={r.id} delay={i * 50}>
+              <Card style={st.row} onPress={() => Linking.openURL(r.url).catch(() => say('Cannot open', r.url))}>
+                <LibIcon name="web" />
+                <T s={14} w="m" style={{ flex: 1 }}>{r.title}</T>
+                <Ionicons name="arrow-forward-circle" size={30} color={C.primary} />
+              </Card>
+            </Appear>
           ))}
-          {!data.resources.length && <Empty text="No links yet." />}
+          {!data.resources.length && <Nothing text="No links yet" icon="web" />}
         </>
       )}
 
       {data && tab === 'Info' && (
         <>
-          <Card style={{ gap: 6 }}>
-            <T w="b">Open</T>
-            <T s={13}>{data.settings.hours}</T>
-            <T w="b" style={{ marginTop: 8 }}>Rules</T>
-            <T s={13}>{data.settings.rules}</T>
-            <T s={12} c={C.mute} style={{ marginTop: 8 }}>
-              {`${data.settings.max_student} books for ${data.settings.loan_days} days. Late fine ₹${data.settings.fine_per_day} a day.`}
-            </T>
-          </Card>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {[['books', data.settings.max_student, 'books'], ['clock', data.settings.loan_days, 'days'], ['coin', `₹${data.settings.fine_per_day}`, 'late a day']].map(([icon, n, label], i) => (
+              <Bounce key={label} delay={i * 60} style={{ flex: 1 }}>
+                <View style={x.fact}><LibIcon name={icon} size={40} /><T s={20} w="b">{n}</T><T s={11} c={C.mute}>{label}</T></View>
+              </Bounce>
+            ))}
+          </View>
+          <Card style={st.row}><LibIcon name="history" /><T s={13} style={{ flex: 1 }}>{data.settings.hours}</T></Card>
+          <Card style={st.row}><LibIcon name="rules" /><T s={13} style={{ flex: 1 }}>{data.settings.rules}</T></Card>
           <Section title="Ask for a new book" />
           <Field label="Book name" value={wish} onChangeText={setWish} maxLength={150} style={{ backgroundColor: C.card }} />
           <Field label="Author (if you know)" value={author} onChangeText={setAuthor} maxLength={100} style={{ backgroundColor: C.card }} />
@@ -144,6 +173,36 @@ export default function StudentLibrary() {
           ))}
         </>
       )}
+
+      {picked && (() => {
+        const mine = now.some((l) => l.book_id === picked.id) ? 'With you' : data.holds.some((h) => h.book_id === picked.id) ? 'Reserved' : null;
+        return (
+          <Sheet title={picked.title} onClose={() => setPicked(null)}>
+            <View style={{ alignItems: 'center', gap: 8 }}>
+              <Cover title={picked.title} width={110} />
+              <T c={C.mute}>{picked.author}</T>
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                <Tag text={picked.free ? `${picked.free} available` : 'All out'} color={picked.free ? C.good : C.bad} />
+                {!!picked.shelf && <Tag text={`Shelf ${picked.shelf}`} color={C.warn} />}
+              </View>
+            </View>
+            {mine ? <Button title={mine} icon="checkmark" disabled /> : !data.blocked && (
+              <Button title="Reserve" icon="bookmark" disabled={busy} onPress={async () => { if (await act(() => library.reserve(picked.id), 'Reserved')) setPicked(null); }} />
+            )}
+          </Sheet>
+        );
+      })()}
     </Screen>
   );
 }
+
+const x = StyleSheet.create({
+  hero: { backgroundColor: C.ink, flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingRight: 8 },
+  fine: { alignSelf: 'flex-start', backgroundColor: C.bus, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4, marginTop: 4 },
+  tab: { alignItems: 'center', gap: 4, paddingVertical: 10, borderRadius: 20, backgroundColor: C.card, borderWidth: 2, borderColor: C.card },
+  tabOn: { borderColor: C.primary, backgroundColor: C.soft },
+  covers: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
+  cell: { width: '31.5%' },
+  book: { backgroundColor: C.card, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', gap: 6 },
+  fact: { backgroundColor: C.card, borderRadius: 20, paddingVertical: 14, alignItems: 'center', gap: 2 },
+});

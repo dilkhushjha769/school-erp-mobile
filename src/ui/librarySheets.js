@@ -2,9 +2,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { T, Button, Card, Chips, st } from './kit';
-import { Loading, Soft, Empty, niceDay } from './teacher';
+import { Loading, Soft, niceDay } from './teacher';
+import { LibIcon, Cover, Face, Dots, Nothing } from './libraryArt';
 import { Sheet } from './financeSheets';
-import { Field, Search, Tag, Small, Loan, useSettled } from './libraryKit';
+import { Field, Search, Tag, Small, Loan, Choice, useSettled } from './libraryKit';
 import { labelsPdf } from './libraryReport';
 import { library } from './libraryData';
 import { ask, say } from './pick';
@@ -80,7 +81,10 @@ export function IssueSheet({ member, book, onClose, act, busy }) {
       {who && !member && <Soft title="Change member" onPress={() => { setWho(null); setQ(''); }} />}
       {who && what ? (
         <>
-          <Card style={{ backgroundColor: C.bg }}><T w="m">{what.title}</T><T s={12} c={C.mute}>{what.author}</T></Card>
+          <View style={{ alignItems: 'center', gap: 8 }}>
+            <View style={[st.row, { gap: 16 }]}><Face name={who.name} size={56} /><LibIcon name="issue" size={40} /><Cover title={what.title} width={56} /></View>
+            <T w="m" style={{ textAlign: 'center' }}>{what.title}</T>
+          </View>
           {!book && <Soft title="Change book" onPress={() => setWhat(null)} />}
           <Button title="Issue book" icon="checkmark" disabled={busy} onPress={() => issue({ book_id: what.id })} />
         </>
@@ -97,11 +101,12 @@ export function IssueSheet({ member, book, onClose, act, busy }) {
           <Loading data={data} error={error} onRetry={load} />
           {rows.map((r) => (
             <Card key={r.id} style={[st.row, { backgroundColor: C.bg, padding: 12 }]} onPress={() => { if (who) setWhat(r); else setWho(r); setQ(''); }}>
+              {who ? <Cover title={r.title} width={34} /> : <Face name={r.name} size={38} />}
               <View style={{ flex: 1 }}>
                 <T s={14} w="m">{who ? r.title : r.name}</T>
                 <T s={12} c={C.mute}>{who ? r.author : [r.cls || r.role, r.adm].filter(Boolean).join(' · ')}</T>
               </View>
-              {who ? <Tag text={`${r.free} free`} color={r.free ? C.good : C.bad} /> : <Tag text={`${r.books} books`} />}
+              {who ? <Dots free={r.free} total={r.copies} /> : r.books > 0 && <Tag text={`${r.books}`} />}
             </Card>
           ))}
         </>
@@ -119,12 +124,25 @@ export function BookDetail({ book, onClose, act, stamp, open }) {
   const [more, setMore] = useState('1');
   return (
     <Sheet title={book.title} onClose={onClose}>
-      <T s={12} c={C.mute}>{[book.author, book.category, book.shelf && `Shelf ${book.shelf}`, book.isbn, book.price ? `₹${book.price}` : ''].filter(Boolean).join(' · ')}</T>
-      <Button title="Issue this book" icon="arrow-forward" onPress={() => open({ type: 'issue', book })} />
+      <View style={{ alignItems: 'center', gap: 6 }}>
+        <Cover title={book.title} width={92} />
+        <T s={13} c={C.mute}>{book.author}</T>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 }}>
+          <Tag text={book.category} />
+          {!!book.shelf && <Tag text={`Shelf ${book.shelf}`} color={C.warn} />}
+          {book.price > 0 && <Tag text={`₹${book.price}`} color={C.good} />}
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Choice icon="issue" label="Issue" onPress={() => open({ type: 'issue', book })} />
+        <Choice icon="rules" label="Edit" delay={50} onPress={() => open({ type: 'book', book })} />
+        {data && <Choice icon="scan" label="Labels" delay={100} onPress={() => labelsPdf(book, data.copies.filter((c) => c.status !== 'withdrawn'))} />}
+      </View>
       <Loading data={data} error={error} onRetry={load} />
       {data?.copies.map((c) => (
         <Card key={c.id} style={{ backgroundColor: C.bg, padding: 12, gap: 8 }}>
           <Pressable accessibilityRole="button" accessibilityLabel={`Copy ${c.code}`} onPress={() => setChosen(chosen === c.id ? null : c.id)} style={st.row}>
+            <LibIcon name={{ available: 'good', issued: 'issue', damaged: 'damaged', lost: 'lost', withdrawn: 'exit' }[c.status]} size={36} />
             <View style={{ flex: 1 }}>
               <T s={14} w="m">{c.code}</T>
               {c.holder && <T s={12} c={C.mute}>{`${c.holder} · due ${niceDay(c.due_on)}`}</T>}
@@ -144,8 +162,6 @@ export function BookDetail({ book, onClose, act, stamp, open }) {
         <Field label="Copies" value={more} onChangeText={(v) => setMore(digits(v))} keyboardType="number-pad" style={{ width: 80 }} />
         <Soft title="Add copies" style={{ flex: 1 }} disabled={!Number(more)} onPress={() => act(() => library.addCopies(book.id, Number(more)))} />
       </View>
-      {data && <Soft title="Print code labels" onPress={() => labelsPdf(book, data.copies.filter((c) => c.status !== 'withdrawn'))} />}
-      <Soft title="Edit details" onPress={() => open({ type: 'book', book })} />
       <Soft title="Remove book" color={C.bad} onPress={async () => {
         if (await ask('Remove this book?', book.title, 'Remove') && await act(() => library.removeBook(book.id))) onClose();
       }} />
@@ -186,10 +202,12 @@ export function ReturnSheet({ loan: l, onClose, act, busy }) {
   return (
     <Sheet title="Take back book" onClose={onClose}>
       <Loan loan={l} who />
-      <T s={13} c={C.mute}>In what condition is it?</T>
-      <Button title="Good" icon="checkmark" disabled={busy} onPress={() => back('good')} />
-      <Soft title="Damaged" color={C.warn} disabled={busy} onPress={() => back('damaged')} />
-      <Soft title="Lost" color={C.bad} disabled={busy} onPress={() => back('lost')} />
+      <T w="m" style={{ textAlign: 'center' }}>How is the book?</T>
+      <View style={{ flexDirection: 'row', gap: 8, opacity: busy ? 0.5 : 1 }}>
+        <Choice icon="good" label="Good" onPress={() => back('good')} />
+        <Choice icon="damaged" label="Damaged" delay={60} onPress={() => back('damaged')} />
+        <Choice icon="lost" label="Lost" delay={120} onPress={() => back('lost')} />
+      </View>
     </Sheet>
   );
 }
@@ -218,11 +236,14 @@ export function MemberSheet({ id, onClose, act, stamp, open }) {
       <Loading data={m} error={error} onRetry={load} />
       {m && (
         <>
-          <T s={12} c={C.mute}>{[m.cls || m.role, m.adm].filter(Boolean).join(' · ')}</T>
+          <View style={{ alignItems: 'center', gap: 6 }}>
+            <Face name={m.name} size={72} />
+            <T s={12} c={C.mute}>{[m.cls || m.role, m.adm].filter(Boolean).join(' · ')}</T>
+          </View>
           {m.blocked && <Card style={{ backgroundColor: '#FCE5E3' }}><T s={13} c={C.bad}>{`Blocked: ${m.blocked}`}</T></Card>}
           <Button title="Issue a book" icon="arrow-forward" onPress={() => open({ type: 'issue', member: m })} />
           {current.map((l) => <DeskLoan key={l.id} loan={{ ...l, name: m.name }} act={act} open={open} who={false} />)}
-          {!current.length && <Empty text="No books or fines now." />}
+          {!current.length && <Nothing text="No books now" />}
           {past.length > 0 && <T w="b">History</T>}
           {past.slice(0, 20).map((l) => <Loan key={l.id} loan={l} />)}
           {m.blocked
