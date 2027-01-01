@@ -58,7 +58,9 @@ const refresh = () => (refreshing ??= (async () => {
 })().finally(() => { refreshing = null; }));
 
 export const restore = () => refresh();
-export const signIn = (email, password) => grant('password', { email, password });
+// Students and teachers made by the office sign in with their admission number or employee ID.
+// The ending is the same as LOGIN_DOMAIN in server/src/admin.rs.
+export const signIn = (id, password) => grant('password', { email: id.includes('@') ? id : `${id.toLowerCase()}@login.school.invalid`, password });
 export async function signOut() {
   // End the session on the server too, so a copied token stops working. Offline still signs out here.
   if (session) {
@@ -127,6 +129,21 @@ const sendJson = (path, method, value) => call(path, { method, body: JSON.string
 
 export const api = {
   me: () => call('/me'),
+  setPassword: (password) => sendJson('/me/password', 'POST', { password }),
+  adminOverview: () => call('/admin/overview'),
+  adminPeople: (kind) => call(`/admin/people?kind=${kind}`),
+  addPerson: (kind, person) => sendJson(`/admin/${kind}s`, 'POST', person),
+  updatePerson: (id, person) => sendJson(`/admin/people/${id}`, 'PATCH', person),
+  removePerson: (id) => call(`/admin/people/${id}/remove`, { method: 'POST' }),
+  restorePerson: (id) => call(`/admin/people/${id}/restore`, { method: 'POST' }),
+  erasePerson: (id) => call(`/admin/people/${id}`, { method: 'DELETE' }),
+  sendLogin: (id) => call(`/admin/people/${id}/send-login`, { method: 'POST' }),
+  addClass: (name) => sendJson('/admin/classes', 'POST', { name }),
+  removeClass: (name) => call(`/admin/classes?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  setClassTeacher: (cls, teacher_id) => sendJson('/admin/classes/teacher', 'PUT', { cls, teacher_id }),
+  busRoutes: () => call('/admin/routes'),
+  saveRoute: (route) => sendJson('/admin/routes', 'POST', route),
+  removeRoute: (id) => call(`/admin/routes/${id}`, { method: 'DELETE' }),
   staffClasses: () => call('/staff/classes'),
   staffStudent: (id) => call(`/staff/students/${id}`),
   timetable: () => call('/staff/timetable'),

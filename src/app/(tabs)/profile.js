@@ -83,7 +83,12 @@ export default function Profile() {
 
       {live
         ? <Button icon="log-out-outline" title="Sign out" onPress={logout} />
-        : <Button icon="swap-horizontal" title="Open teacher panel (demo)" onPress={() => setDemoRole('teacher')} />}
+        : (
+          <>
+            <Button icon="swap-horizontal" title="Open teacher panel (demo)" onPress={() => setDemoRole('teacher')} />
+            <Button icon="shield-checkmark" title="Open admin panel (demo)" onPress={() => setDemoRole('admin')} />
+          </>
+        )}
       <PhotoSheet open={sheet} photo={student.photo} onClose={() => setSheet(false)} onPhoto={savePhoto} onRemove={removePhoto} />
     </Screen>
   );

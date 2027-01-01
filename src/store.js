@@ -2,13 +2,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, View } from 'react-native';
 import * as data from './data';
-import { api, keep, live, onSignOut, restore, signOut } from './api';
+import { api, keep, live, onSignOut, restore, signIn, signOut } from './api';
 import { Success } from './ui/motion';
 import { say } from './ui/pick';
 import { notifyLocal, registerForPush } from './ui/push';
 import { C } from './ui/theme';
 import { T, Button } from './ui/kit';
 import Login from './ui/Login';
+import NewPassword from './ui/NewPassword';
 
 const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);
@@ -69,9 +70,10 @@ export function Store({ children }) {
     try {
       // Servers from before the teacher panel have no /me; they only serve students.
       // Staff details are read each time, so a new photo or phone number shows at once.
-      if (who.current?.role !== 'student') who.current = await api.me().catch((e) => { if (e.status === 404) return { role: 'student' }; throw e; });
+      if (who.current?.role !== 'student' || who.current.must_change) who.current = await api.me().catch((e) => { if (e.status === 404) return { role: 'student' }; throw e; });
       if (v !== version.current) return;
-      if (who.current.role !== 'student') {
+      // A first password opens nothing but the screen that replaces it.
+      if (who.current.role !== 'student' || who.current.must_change) {
         const me = who.current;
         setSchool((old) => {
           if (old.role !== me.role) return { ...empty(), role: me.role, profile: me };
@@ -113,7 +115,7 @@ export function Store({ children }) {
     return () => sub.remove();
   }, [reload]);
 
-  const ready = auth === 'in' && !!school.profile;
+  const ready = auth === 'in' && !!school.profile && !school.profile.must_change;
   useEffect(() => {
     if (!ready) return;
     registerForPush().then((token) => {
@@ -199,6 +201,16 @@ export function Store({ children }) {
     readNotice: (id) => { patch('notices', id, { read: true }); if (live) api.readNotice(id).catch(() => {}); },
     readAll: () => { set('notices', (l) => l.map((x) => ({ ...x, read: true }))); if (live) api.readAll().catch(() => {}); },
     reload,
+    // Changing the password can end the old session, so sign in again with the new one.
+    passwordChanged: async (password) => {
+      const me = who.current;
+      await api.setPassword(password);
+      await signIn(me.email, password).catch(() => {});
+      who.current = null;
+      last.current = '';
+      setSchool(empty());
+      await reload();
+    },
   };
 
   // Screens redraw only when their data changes, not when a spinner or tick appears.
@@ -219,7 +231,7 @@ export function Store({ children }) {
             </>
           ) : <ActivityIndicator size="large" color={C.primary} />}
         </View>
-      ) : children}
+      ) : school.profile.must_change ? <NewPassword onSave={actions.passwordChanged} onSignOut={signOut} /> : children}
       {busy && (
         <View accessibilityLabel="Sending" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.8)' }}>
           <ActivityIndicator size="large" color={C.primary} />

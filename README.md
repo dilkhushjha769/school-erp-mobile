@@ -17,8 +17,18 @@ Scan the QR code with Expo Go (it must support this project's Expo SDK 58), or p
 - NOW in data.js is a fixed demo time; use the real clock
 - Month.js is set to December 2026; make it follow the date
 - Bus screen: real 3D map, but movement is simulated, the route is straight lines and stop coordinates are samples (`src/data.js`)
-- Admin screens (teachers have attendance only so far)
+- Student bus map and timings are still sample data; the office's routes set only the route name a student sees
 - Fees: online payment is demo-only and hidden with a real backend; connect a payment gateway and verify payments on the server
+
+## Admin panel
+A user with `role = 'admin'` gets the office panel: students, teachers, classes, bus routes, complaints, notifications, and the finance, camera and inventory screens.
+Make the first admin by hand (add the user under Authentication, then `insert into profiles (id, role, name) values ('USER-UUID', 'admin', 'Office');`). Everyone else is added in the app.
+
+- **Login ID** is the admission number (students) or employee ID (teachers). **First password** is the date of birth as `DDMMYYYY`.
+- A new password (8+ characters) is required at the first sign in. Until then the server opens nothing else, because a date of birth is easy to guess. Someone who knows both before that first sign in can still take the account, so hand logins out promptly.
+- **Email**: set `RESEND_API_KEY` and `MAIL_FROM` on the server, with your domain verified at Resend. A student's login goes to their email and their class teacher's. Without these, the app shows the login to share by hand.
+- **Remove** blocks sign in and hides the person; records stay and they can be restored. **Delete for ever** is a second step.
+- Login IDs are stored in Supabase Auth as `id@login.school.invalid`.
 
 ## Finance (admin)
 A user with `role = 'finance'` sees only Finance. An `admin` opens **Finance** from the home screen. It covers fees, staff salaries, expenses and categories.
@@ -28,7 +38,7 @@ Payments are recorded, not processed: the app shows the school's UPI code for fe
 The app signs in with Supabase Auth and sends everything else to the Rust API in `server/`.
 
 1. Create a Supabase project (pick the region nearest your school).
-2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql`, `0003_classes.sql`, `0004_attendance.sql`, `0005_teaching.sql`, `0006_cameras.sql`, `0007_teacher_panel.sql`, `0008_homework_auto.sql`, `0009_finance.sql`, `0010_finance_role.sql` and `0011_bus.sql`, `0012_homework_files.sql`, `0013_report_cards.sql`, `0014_face_match.sql`, `0015_attendance_window.sql`, `0016_inventory.sql`, in the SQL editor.
+2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql`, `0003_classes.sql`, `0004_attendance.sql`, `0005_teaching.sql`, `0006_cameras.sql`, `0007_teacher_panel.sql`, `0008_homework_auto.sql`, `0009_finance.sql`, `0010_finance_role.sql` and `0011_bus.sql`, `0012_homework_files.sql`, `0013_report_cards.sql`, `0014_face_match.sql`, `0015_attendance_window.sql`, `0016_inventory.sql`, `0017_admin.sql`, in the SQL editor.
 3. Add a user under Authentication, then give it a school profile:
 
        insert into profiles (id, role, name, cls, roll, adm)

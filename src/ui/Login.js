@@ -75,12 +75,12 @@ export default function Login({ onSignedIn }) {
           <View style={[s.panel, { paddingBottom: 24 + inset.bottom }]}>
             <Appear delay={120}>
               <T s={22} w="b">Welcome back</T>
-              <T s={13} c={C.mute}>Sign in with your school email</T>
+              <T s={13} c={C.mute}>Email, admission no. or employee ID</T>
             </Appear>
             <Appear delay={220}>
               <Animated.View style={{ gap: 12, transform: [{ translateX: shake }] }}>
-                <Field icon="mail-outline" label="School email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
-                  autoComplete="email" keyboardType="email-address" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => passwordBox.current?.focus()} />
+                <Field icon="mail-outline" label="Email or ID" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
+                  autoComplete="username" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => passwordBox.current?.focus()} />
                 <Field icon="lock-closed-outline" label="Password" ref={passwordBox} value={password} onChangeText={setPassword} secureTextEntry={!show}
                   autoCapitalize="none" autoComplete="current-password" returnKeyType="go" onSubmitEditing={submit}
                   right={(
@@ -101,7 +101,7 @@ export default function Login({ onSignedIn }) {
               <Pressable accessibilityRole="button" onPress={() => setHelp(!help)} hitSlop={10} style={{ alignItems: 'center' }}>
                 <T s={13} w="m" c={C.primary}>Forgot password?</T>
               </Pressable>
-              {help && <T s={13} c={C.mute} style={{ textAlign: 'center' }}>Ask the school office for a new password.</T>}
+              {help && <T s={13} c={C.mute} style={{ textAlign: 'center' }}>First time? Your password is your date of birth, like 05032012. Otherwise ask the school office.</T>}
             </Appear>
           </View>
         </View>

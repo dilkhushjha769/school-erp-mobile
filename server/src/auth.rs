@@ -53,9 +53,16 @@ impl FromRequestParts<App> for User {
         let Claims { sub: id, email } = decode::<Claims>(token, &key, &rules).map_err(|_| denied())?.claims;
 
         // Role comes from our table, never from anything the user can edit.
-        let (role, cls): (String, String) = sqlx::query_as("select role::text, cls from profiles where id = $1")
+        // Read through jsonb, so this works before migration 0017 adds the column.
+        let (role, cls, must_change): (String, String, bool) = sqlx::query_as(
+            "select role::text, cls, coalesce((to_jsonb(p)->>'must_change')::boolean, false) from profiles p where id = $1")
             .bind(id).fetch_optional(&app.db).await?
             .ok_or(ApiError(StatusCode::FORBIDDEN, "Your school profile is not set up yet"))?;
+        if role == "left" { return Err(ApiError(StatusCode::FORBIDDEN, "This account is closed")); }
+        // On the first password (the date of birth) nothing opens until a new one is chosen.
+        if must_change && !matches!(parts.uri.path(), "/me" | "/me/password") {
+            return Err(ApiError(StatusCode::FORBIDDEN, "Choose a new password first"));
+        }
         Ok(User { id, role, cls, email })
     }
 }

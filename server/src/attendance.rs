@@ -22,7 +22,8 @@ const EDIT_DAYS: i64 = 7;
 pub async fn me(State(app): State<App>, user: User) -> Result<Json<Value>> {
     // Read through jsonb, so this still works before migration 0007 adds the staff columns.
     let mut body: Value = sqlx::query_scalar("select jsonb_build_object('name', p.name, 'role', p.role, 'cls', p.cls, 'phone', p.phone,
-            'emp_id', to_jsonb(p)->>'emp_id', 'joined_on', to_jsonb(p)->>'joined_on') from profiles p where id = $1")
+            'emp_id', to_jsonb(p)->>'emp_id',
+            'must_change', coalesce((to_jsonb(p)->>'must_change')::boolean, false), 'joined_on', to_jsonb(p)->>'joined_on') from profiles p where id = $1")
         .bind(user.id).fetch_one(&app.db).await?;
     body["email"] = json!(user.email);
     if user.role != "student" {

@@ -9,6 +9,7 @@ const tabs = [
 
 export default function TabsLayout() {
   const { role } = useStore();
+  if (role === 'admin') return <Redirect href="/admin" />;
   if (role !== 'student') return <Redirect href="/teacher" />;
   return <TabBar tabs={tabs} />;
 }

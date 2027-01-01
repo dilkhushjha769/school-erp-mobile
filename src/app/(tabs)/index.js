@@ -61,7 +61,7 @@ export default function Home() {
         <Ionicons name="bus" size={28} color={C.ink} />
         <View style={{ flex: 1 }}>
           <T w="b">My bus</T>
-          <T s={12}>{`${student.route}, drop at 14:20`}</T>
+          <T s={12}>{student.route ? `${student.route}, drop at 14:20` : 'No route yet'}</T>
         </View>
         <Ionicons name="chevron-forward" size={20} color={C.ink} />
       </Card>

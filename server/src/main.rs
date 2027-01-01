@@ -1,3 +1,4 @@
+mod admin;
 mod attendance;
 mod auth;
 mod bus;
@@ -32,6 +33,9 @@ pub struct App {
     gemini_model: String,
     gemini_url: String,
     keys: Arc<RwLock<auth::Keys>>,
+    mail_url: String,
+    mail_key: Option<String>,
+    mail_from: Option<String>,
 }
 
 fn env(name: &str) -> String {
@@ -72,6 +76,9 @@ async fn main() {
         gemini_url: optional("GEMINI_URL").unwrap_or_else(|| "https://generativelanguage.googleapis.com/v1beta/models".into()),
         live: Arc::default(),
         keys: Arc::default(),
+        mail_url: optional("MAIL_URL").unwrap_or_else(|| "https://api.resend.com/emails".into()),
+        mail_key: optional("RESEND_API_KEY"),
+        mail_from: optional("MAIL_FROM"),
     };
 
     tokio::spawn(staff::run_rules(app.clone()));
@@ -79,6 +86,19 @@ async fn main() {
     let routes = Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/me", get(attendance::me))
+        .route("/me/password", post(admin::set_password))
+        .route("/admin/overview", get(admin::overview))
+        .route("/admin/people", get(admin::people))
+        .route("/admin/students", post(admin::add_student))
+        .route("/admin/teachers", post(admin::add_teacher))
+        .route("/admin/people/{id}", patch(admin::update_person).delete(admin::erase))
+        .route("/admin/people/{id}/remove", post(admin::remove))
+        .route("/admin/people/{id}/restore", post(admin::restore))
+        .route("/admin/people/{id}/send-login", post(admin::resend))
+        .route("/admin/classes", post(admin::add_class).delete(admin::remove_class))
+        .route("/admin/classes/teacher", axum::routing::put(admin::set_class_teacher))
+        .route("/admin/routes", get(admin::routes).post(admin::save_route))
+        .route("/admin/routes/{id}", delete(admin::remove_route))
         .route("/staff/classes", get(attendance::classes))
         .route("/staff/attendance", get(attendance::roster).put(attendance::save))
         .route("/staff/attendance/schedule", axum::routing::put(attendance::set_schedule))
