@@ -1,11 +1,14 @@
 // The librarian's panel: desk, books, members, loans and settings. Also open to an admin.
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, T, Button, Chips, Section, st } from '../../ui/kit';
-import { Loading, Soft, Empty, useLoad, niceDay } from '../../ui/teacher';
-import { Search, Field, Tag, Small, useSettled } from '../../ui/libraryKit';
+import { LibIcon, Cover, Shelf, Nothing, Bounce, Count, Face, Dots } from '../../ui/libraryArt';
+import TabIcon from '../../ui/TabIcon';
+import { Appear } from '../../ui/motion';
+import { Loading, Soft, useLoad, niceDay } from '../../ui/teacher';
+import { Search, Field, Tag, Small, Choice, useSettled } from '../../ui/libraryKit';
 import { BookSheet, ImportSheet, IssueSheet, BookDetail, DeskLoan, ReturnSheet, TextSheet, MemberSheet, RulesSheet, ResourceSheet } from '../../ui/librarySheets';
 import { booksPdf, loansPdf } from '../../ui/libraryReport';
 import { library } from '../../ui/libraryData';
@@ -17,14 +20,14 @@ import { C } from '../../ui/theme';
 const TABS = [['desk', 'Desk', 'grid'], ['books', 'Books', 'library'], ['members', 'Members', 'people'], ['loans', 'Loans', 'swap-horizontal'], ['more', 'More', 'settings']];
 const LISTS = { Issued: 'open', Overdue: 'overdue', Fines: 'fines', History: 'history' };
 
-const Stat = ({ n, label, color = C.ink, onPress }) => (
-  <Card style={s.stat} onPress={onPress}><T s={22} w="b" c={color}>{n}</T><T s={11} c={C.mute}>{label}</T></Card>
-);
-const Quick = ({ icon, label, onPress }) => (
-  <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.quick, pressed && { opacity: 0.5 }]}>
-    <View style={s.quickIcon}><Ionicons name={icon} size={24} color={C.primary} /></View>
-    <T s={11} w="m" style={{ textAlign: 'center' }}>{label}</T>
-  </Pressable>
+const Stat = ({ icon, n, prefix, label, delay, onPress }) => (
+  <Bounce label={`${label}: ${n}`} onPress={onPress} delay={delay} style={s.stat}>
+    <View style={s.statBox}>
+      <LibIcon name={icon} size={38} />
+      <Count value={n} prefix={prefix} s={20} w="b" />
+      <T s={11} c={C.mute}>{label}</T>
+    </View>
+  </Bounce>
 );
 
 function Books({ categories, stamp, open }) {
@@ -43,16 +46,18 @@ function Books({ categories, stamp, open }) {
       <Search value={q} onChange={(v) => { setQ(v); setPage(0); }} label="Title, author, ISBN or code" />
       <Chips items={['All', ...categories]} value={category} onChange={(v) => { setCategory(v); setPage(0); }} />
       <Loading data={data} error={error} onRetry={load} />
-      {data?.rows.map((b) => (
-        <Card key={b.id} style={[st.row, { padding: 14 }]} onPress={() => open({ type: 'detail', book: b })}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <T s={14} w="m">{b.title}</T>
-            <T s={12} c={C.mute}>{[b.author, b.category, b.shelf && `Shelf ${b.shelf}`].filter(Boolean).join(' · ')}</T>
-          </View>
-          <Tag text={`${b.free}/${b.copies} free`} color={b.free ? C.good : C.bad} />
-        </Card>
-      ))}
-      {data && !data.rows.length && <Empty text="No books found." />}
+      <View style={s.covers}>
+        {data?.rows.map((b, i) => (
+          <Bounce key={b.id} label={b.title} delay={Math.min(i, 9) * 40} style={s.coverCell} onPress={() => open({ type: 'detail', book: b })}>
+            <View style={s.coverCard}>
+              <Cover title={b.title} width={64} />
+              <T s={12} w="m" numberOfLines={2} style={{ textAlign: 'center', minHeight: 34 }}>{b.title}</T>
+              <Dots free={b.free} total={b.copies} />
+            </View>
+          </Bounce>
+        ))}
+      </View>
+      {data && !data.rows.length && <Nothing text="No books found" icon="books" />}
       {data && data.total > 30 && (
         <View style={[st.row, { justifyContent: 'space-between' }]}>
           <Soft title="Previous" disabled={!page} onPress={() => setPage(page - 1)} />
@@ -73,18 +78,21 @@ function Members({ stamp, open }) {
     <>
       <Search value={q} onChange={setQ} label="Name, class or admission no." />
       <Loading data={data} error={error} onRetry={load} />
-      {data?.map((m) => (
-        <Card key={m.id} style={[st.row, { padding: 14 }]} onPress={() => open({ type: 'member', id: m.id })}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <T s={14} w="m">{m.name}</T>
-            <T s={12} c={C.mute}>{[m.cls || m.role, m.adm].filter(Boolean).join(' · ')}</T>
-          </View>
-          {m.blocked && <Tag text="Blocked" color={C.bad} />}
-          {m.fines > 0 && <Tag text={`₹${m.fines}`} color={C.warn} />}
-          <Tag text={`${m.books} book${m.books === 1 ? '' : 's'}`} color={m.books ? C.primary : C.mute} />
-        </Card>
+      {data?.map((m, i) => (
+        <Appear key={m.id} delay={Math.min(i, 8) * 40}>
+          <Card style={[st.row, { padding: 12 }]} onPress={() => open({ type: 'member', id: m.id })}>
+            <Face name={m.name} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <T s={14} w="m">{m.name}</T>
+              <T s={12} c={C.mute}>{m.cls || m.role}</T>
+            </View>
+            {m.blocked && <Tag text="Blocked" color={C.bad} />}
+            {m.fines > 0 && <Tag text={`₹${m.fines}`} color={C.warn} />}
+            {m.books > 0 && <View style={st.row}><LibIcon name="books" size={26} /><T w="b">{m.books}</T></View>}
+          </Card>
+        </Appear>
       ))}
-      {data && !data.length && <Empty text="No one found." />}
+      {data && !data.length && <Nothing text="No one found" />}
     </>
   );
 }
@@ -100,7 +108,7 @@ function Loans({ list, setList, stamp, act, open }) {
       <Search value={q} onChange={setQ} label="Book, code, name or class" />
       <Loading data={data} error={error} onRetry={load} />
       {data?.map((l) => <DeskLoan key={l.id} loan={l} act={act} open={open} />)}
-      {data && !data.length && <Empty text="Nothing here." />}
+      {data && !data.length && <Nothing text="All clear" icon="good" />}
       {data?.length > 0 && <Soft title="Save as PDF" onPress={() => loansPdf(`Library: ${list.toLowerCase()}`, data)} />}
     </>
   );
@@ -109,6 +117,7 @@ function Loans({ list, setList, stamp, act, open }) {
 export default function Library() {
   const { role, logout, setDemoRole, celebrate } = useStore();
   const [tab, setTab] = useState('desk');
+  const [part, setPart] = useState(null); // which tile is open under More
   const [list, setList] = useState('Issued');
   const [sheet, setSheet] = useState(null);
   const [code, setCode] = useState('');
@@ -152,6 +161,17 @@ export default function Library() {
     if (live) return logout();
     setDemoRole('student'); router.replace('/');
   };
+  const catalogue = async () => {
+    try {
+      const all = [];
+      for (let page = 0; page < 200; page++) {
+        const next = await library.books({ q: '', category: '', page });
+        all.push(...next.rows);
+        if (all.length >= next.total || !next.rows.length) break;
+      }
+      await booksPdf(all);
+    } catch (e) { say('Report not made', e.message); }
+  };
   const ready = data?.holds.filter((h) => h.status === 'ready') ?? [];
   const waiting = data?.holds.filter((h) => h.status === 'waiting') ?? [];
   const fresh = data?.suggestions.filter((x) => x.status === 'new') ?? [];
@@ -161,8 +181,8 @@ export default function Library() {
       footer={(
         <View style={s.bar}>
           {TABS.map(([id, label, icon]) => (
-            <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: tab === id }} onPress={() => setTab(id)} style={s.tab}>
-              <Ionicons name={tab === id ? icon : `${icon}-outline`} size={22} color={tab === id ? C.primary : C.mute} />
+            <Pressable key={id} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: tab === id }} onPress={() => { setTab(id); setPart(null); }} style={s.tab}>
+              <TabIcon icon={icon} color={tab === id ? C.primary : C.mute} focused={tab === id} />
               <T s={11} w="m" c={tab === id ? C.primary : C.mute}>{label}</T>
             </Pressable>
           ))}
@@ -171,49 +191,67 @@ export default function Library() {
       <Loading data={data} error={error} onRetry={load} />
       {data && tab === 'desk' && (
         <>
-          <View style={s.stats}>
-            <Stat n={data.stats.titles} label="Titles" onPress={() => setTab('books')} />
-            <Stat n={data.stats.copies} label="Copies" onPress={() => setTab('books')} />
-            <Stat n={data.stats.issued} label="Issued" color={C.primary} onPress={() => show('Issued')} />
-            <Stat n={data.stats.overdue} label="Overdue" color={C.bad} onPress={() => show('Overdue')} />
-            <Stat n={`₹${data.stats.fines}`} label="Fines due" color={C.warn} onPress={() => show('Fines')} />
-            <Stat n={`₹${data.stats.collected}`} label="Got this month" color={C.good} onPress={() => show('History')} />
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Field label="Scan or type a book code" value={code} onChangeText={setCode} onSubmitEditing={lookUp} autoCapitalize="characters" autoCorrect={false}
-              style={{ flex: 1, minWidth: 0, backgroundColor: C.card }} />
-            <Soft title="Find" disabled={!code.trim()} onPress={lookUp} />
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Quick icon="arrow-forward-circle" label="Issue book" onPress={() => setSheet({ type: 'issue' })} />
-            <Quick icon="add-circle" label="Add book" onPress={() => setSheet({ type: 'book' })} />
-            <Quick icon="megaphone" label="Send notice" onPress={() => setSheet({ type: 'notice' })} />
-            <Quick icon="alarm" label="Send reminders" onPress={remind} />
-          </View>
-          {ready.length > 0 && <Section title="Reserved and ready" />}
-          {ready.map((h) => (
-            <Card key={h.id} style={{ padding: 14, gap: 8 }}>
-              <T s={14} w="m">{h.title}</T>
-              <T s={12} c={C.mute}>{`${h.name} · ${h.cls} · keep until ${niceDay(h.ready_until)}`}</T>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Small title="Issue now" color={C.good} onPress={() => act(() => library.issue({ member_id: h.member_id, book_id: h.book_id }), 'Book issued')} />
-                <Small title="Cancel" color={C.bad} onPress={async () => { if (await ask('Cancel reservation?', `${h.name}: ${h.title}`, 'Cancel it')) act(() => library.cancelHold(h.id)); }} />
+          <Appear>
+            <Card style={s.hero}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Count value={data.stats.issued} s={40} w="b" c="#fff" />
+                <T s={13} c="#C5CAE8">books out today</T>
               </View>
+              <Shelf width={150} />
             </Card>
-          ))}
-          {waiting.length > 0 && <Section title="Waiting for a copy" />}
-          {waiting.map((h) => (
-            <Card key={h.id} style={[st.row, { padding: 14 }]}>
-              <View style={{ flex: 1 }}><T s={14} w="m">{h.title}</T><T s={12} c={C.mute}>{`${h.name} · ${h.cls}`}</T></View>
-              <Small title="Cancel" color={C.bad} onPress={async () => { if (await ask('Cancel reservation?', `${h.name}: ${h.title}`, 'Cancel it')) act(() => library.cancelHold(h.id)); }} />
+          </Appear>
+          <View style={s.scan}>
+            <LibIcon name="scan" size={34} />
+            <Field label="Scan or type a book code" value={code} onChangeText={setCode} onSubmitEditing={lookUp} autoCapitalize="characters" autoCorrect={false}
+              style={{ flex: 1, minWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0, outlineStyle: 'none' }} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Find" disabled={!code.trim()} onPress={lookUp} style={[s.go, !code.trim() && { opacity: 0.35 }]}>
+              <Ionicons name="arrow-forward" size={20} color="#fff" />
+            </Pressable>
+          </View>
+          <View style={s.choices}>
+            <Choice icon="issue" label="Issue" onPress={() => setSheet({ type: 'issue' })} />
+            <Choice icon="add" label="Add book" delay={60} onPress={() => setSheet({ type: 'book' })} />
+            <Choice icon="notice" label="Notice" delay={120} onPress={() => setSheet({ type: 'notice' })} />
+            <Choice icon="remind" label="Remind" delay={180} onPress={remind} />
+          </View>
+          <View style={s.stats}>
+            <Stat icon="clock" n={data.stats.overdue} label="Late" delay={80} onPress={() => show('Overdue')} />
+            <Stat icon="coin" n={data.stats.fines} prefix="₹" label="Fines" delay={140} onPress={() => show('Fines')} />
+            <Stat icon="bag" n={data.stats.collected} prefix="₹" label="Collected" delay={200} onPress={() => show('History')} />
+          </View>
+          <View style={s.stats}>
+            <Stat icon="books" n={data.stats.titles} label="Titles" delay={240} onPress={() => setTab('books')} />
+            <Stat icon="copies" n={data.stats.copies} label="Copies" delay={280} onPress={() => setTab('books')} />
+          </View>
+          {ready.length + waiting.length > 0 && <Section title="Reservations" />}
+          {[...ready, ...waiting].map((h) => (
+            <Card key={h.id} style={[st.row, { padding: 12 }]}>
+              <Cover title={h.title} width={42} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <T s={14} w="m" numberOfLines={1}>{h.title}</T>
+                <T s={12} c={C.mute} numberOfLines={1}>{h.name}</T>
+                <View style={{ alignSelf: 'flex-start' }}><Tag text={h.status === 'ready' ? `Ready till ${niceDay(h.ready_until)}` : 'Waiting'} color={h.status === 'ready' ? C.good : C.warn} /></View>
+              </View>
+              {h.status === 'ready' && <Small title="Issue now" color={C.good} onPress={() => act(() => library.issue({ member_id: h.member_id, book_id: h.book_id }), 'Book issued')} />}
+              <Pressable accessibilityRole="button" accessibilityLabel={`Cancel reservation of ${h.name}`} hitSlop={8}
+                onPress={async () => { if (await ask('Cancel reservation?', `${h.name}: ${h.title}`, 'Cancel it')) act(() => library.cancelHold(h.id)); }}>
+                <Ionicons name="close-circle" size={26} color={C.line} />
+              </Pressable>
             </Card>
           ))}
           {data.popular.length > 0 && (
             <>
-              <Section title="Most borrowed" />
-              <Card style={{ gap: 8 }}>
-                {data.popular.map((p) => <View key={p.title} style={st.row}><T s={13} style={{ flex: 1 }}>{p.title}</T><Tag text={`${p.times}×`} /></View>)}
-              </Card>
+              <Section title="Most loved" />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
+                {data.popular.map((p, i) => (
+                  <Bounce key={p.title} delay={i * 60} style={{ width: 82 }}>
+                    <View style={{ alignItems: 'center', gap: 6 }}>
+                      <Cover title={p.title} width={70} />
+                      <T s={11} numberOfLines={2} style={{ textAlign: 'center' }}>{p.title}</T>
+                    </View>
+                  </Bounce>
+                ))}
+              </ScrollView>
             </>
           )}
         </>
@@ -221,16 +259,30 @@ export default function Library() {
       {data && tab === 'books' && <Books categories={data.categories} stamp={stamp} open={setSheet} />}
       {data && tab === 'members' && <Members stamp={stamp} open={setSheet} />}
       {data && tab === 'loans' && <Loans list={list} setList={setList} stamp={stamp} act={act} open={setSheet} />}
-      {data && tab === 'more' && (
+      {data && tab === 'more' && !part && (
+        <View style={s.tiles}>
+          {[
+            ['rules', 'Rules & fines', () => setSheet({ type: 'rules' })],
+            ['request', 'Book requests', () => setPart('requests'), fresh.length],
+            ['web', 'E-library', () => setPart('web')],
+            ['report', 'Catalogue PDF', catalogue],
+            ['history', 'Activity', () => setPart('activity')],
+            ['exit', live ? 'Sign out' : 'Leave demo', leave],
+          ].map(([icon, label, onPress, badge], i) => (
+            <View key={label} style={s.tile}><Choice icon={icon} label={label} onPress={onPress} badge={badge} delay={i * 50} /></View>
+          ))}
+        </View>
+      )}
+      {data && tab === 'more' && part && <Soft title="‹  Back" onPress={() => setPart(null)} style={{ alignSelf: 'flex-start' }} />}
+      {data && tab === 'more' && part === 'requests' && (
         <>
-          <Button icon="options" title="Library rules and fines" onPress={() => setSheet({ type: 'rules' })} />
-          <Section title={`Book requests${fresh.length ? ` (${fresh.length} new)` : ''}`} />
           {data.suggestions.map((x) => (
-            <Card key={x.id} style={{ padding: 14, gap: 8 }}>
+            <Card key={x.id} style={{ padding: 12, gap: 10 }}>
               <View style={st.row}>
-                <View style={{ flex: 1 }}>
+                <Cover title={x.title} width={42} />
+                <View style={{ flex: 1, gap: 2 }}>
                   <T s={14} w="m">{x.title}</T>
-                  <T s={12} c={C.mute}>{[x.author, x.name, x.cls].filter(Boolean).join(' · ')}</T>
+                  <T s={12} c={C.mute}>{x.name}</T>
                 </View>
                 <Tag text={x.status} color={x.status === 'rejected' ? C.bad : x.status === 'new' ? C.warn : C.good} />
               </View>
@@ -243,32 +295,34 @@ export default function Library() {
               )}
             </Card>
           ))}
-          {!data.suggestions.length && <Empty text="No requests from students yet." />}
-          <Section title="E-library" action="Add link" onAction={() => setSheet({ type: 'resource' })} />
+          {!data.suggestions.length && <Nothing text="No requests yet" icon="request" />}
+        </>
+      )}
+      {data && tab === 'more' && part === 'web' && (
+        <>
+          <Button icon="add" title="Add link" onPress={() => setSheet({ type: 'resource' })} />
           {data.resources.map((r) => (
-            <Card key={r.id} style={[st.row, { padding: 14 }]}>
-              <View style={{ flex: 1 }}><T s={14} w="m">{r.title}</T><T s={11} c={C.mute} numberOfLines={1}>{`${r.cls || 'Everyone'} · ${r.url}`}</T></View>
-              <Small title="Remove" color={C.bad} onPress={async () => { if (await ask('Remove this link?', r.title, 'Remove')) act(() => library.removeResource(r.id)); }} />
+            <Card key={r.id} style={[st.row, { padding: 12 }]}>
+              <LibIcon name="web" />
+              <View style={{ flex: 1 }}><T s={14} w="m">{r.title}</T><T s={12} c={C.mute}>{r.cls || 'Everyone'}</T></View>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${r.title}`} hitSlop={8}
+                onPress={async () => { if (await ask('Remove this link?', r.title, 'Remove')) act(() => library.removeResource(r.id)); }}>
+                <Ionicons name="trash-outline" size={20} color={C.bad} />
+              </Pressable>
             </Card>
           ))}
-          <Section title="Reports" />
-          <Soft title="Catalogue as PDF" onPress={async () => {
-            try {
-              const all = [];
-              for (let page = 0; page < 200; page++) {
-                const next = await library.books({ q: '', category: '', page });
-                all.push(...next.rows);
-                if (all.length >= next.total || !next.rows.length) break;
-              }
-              await booksPdf(all);
-            } catch (e) { say('Report not made', e.message); }
-          }} />
-          <Section title="Activity" />
-          <Card style={{ gap: 10 }}>
-            {data.log.slice(0, 30).map((l) => <View key={l.id}><T s={13}>{l.what}</T><T s={11} c={C.mute}>{`${l.who} · ${niceDay(l.on_date)}`}</T></View>)}
-            {!data.log.length && <T c={C.mute}>Nothing yet.</T>}
-          </Card>
-          <Button icon="log-out-outline" title={live ? 'Sign out' : 'Leave librarian panel (demo)'} onPress={leave} />
+          {!data.resources.length && <Nothing text="No links yet" icon="web" />}
+        </>
+      )}
+      {data && tab === 'more' && part === 'activity' && (
+        <>
+          {data.log.slice(0, 30).map((l) => (
+            <Card key={l.id} style={[st.row, { padding: 12 }]}>
+              <LibIcon name={l.what.startsWith('Issued') ? 'issue' : l.what.startsWith('Returned') ? 'back' : l.what.startsWith('Fine') ? 'coin' : 'history'} size={34} />
+              <View style={{ flex: 1 }}><T s={13}>{l.what}</T><T s={11} c={C.mute}>{`${l.who} · ${niceDay(l.on_date)}`}</T></View>
+            </Card>
+          ))}
+          {!data.log.length && <Nothing text="Nothing yet" icon="history" />}
         </>
       )}
 
@@ -289,10 +343,18 @@ export default function Library() {
 }
 
 const s = StyleSheet.create({
-  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  stat: { width: '31%', flexGrow: 1, padding: 12 },
-  quick: { flex: 1, alignItems: 'center', gap: 6 },
-  quickIcon: { width: 56, height: 56, borderRadius: 18, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
-  bar: { flexDirection: 'row', backgroundColor: C.card, borderTopWidth: 1, borderColor: C.line, paddingVertical: 8 },
-  tab: { flex: 1, alignItems: 'center', gap: 2, minHeight: 44, justifyContent: 'center' },
+  hero: { backgroundColor: C.ink, flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingRight: 8 },
+  scan: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.card, borderRadius: 20, padding: 8, paddingLeft: 12 },
+  go: { width: 40, height: 40, borderRadius: 14, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' },
+  choices: { flexDirection: 'row', gap: 6, paddingVertical: 4 },
+  stats: { flexDirection: 'row', gap: 10 },
+  stat: { flex: 1 },
+  statBox: { backgroundColor: C.card, borderRadius: 20, paddingVertical: 12, alignItems: 'center', gap: 2 },
+  covers: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
+  coverCell: { width: '31.5%' },
+  coverCard: { backgroundColor: C.card, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', gap: 6 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18, paddingTop: 8 },
+  tile: { width: '33.33%', flexDirection: 'row' },
+  bar: { flexDirection: 'row', backgroundColor: C.card, borderTopWidth: 1, borderColor: C.line, paddingVertical: 6 },
+  tab: { flex: 1, alignItems: 'center', gap: 2, minHeight: 48, justifyContent: 'center' },
 });
