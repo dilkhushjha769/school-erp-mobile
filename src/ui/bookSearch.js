@@ -59,6 +59,9 @@ const score = (b, q) => {
   return (title.startsWith(typed) ? 8 : matches(title, typed) ? 4 : matches(`${title} ${b.author}`, typed) ? 2 : 0) + (b.cover_url ? 1 : 0);
 };
 
+// Tells two books apart in a list of chosen ones.
+export const bookKey = (b) => `${words(b.title).join(' ')}|${words(b.author).join(' ')}`;
+
 const seen = new Map();
 
 export async function suggestBooks(q, signal) {

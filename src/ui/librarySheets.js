@@ -9,7 +9,7 @@ import { Field, Search, Tag, Small, Loan, Choice, useSettled } from './libraryKi
 import { labelsPdf } from './libraryReport';
 import { library } from './libraryData';
 import BookSuggest from './BookSuggest';
-import { matches } from './bookSearch';
+import { matches, bookKey } from './bookSearch';
 import { ask, say } from './pick';
 import { C } from './theme';
 
@@ -75,15 +75,91 @@ const parse = (text) => text.split('\n').map((line) => line.trim()).filter(Boole
   return { title, author, category, copies: Number(copies) || 1, shelf, isbn, price: Number(price) || 0 };
 });
 
+const MOST = 300; // what the server takes at once
+const WAYS = ['Internet', 'Manual', 'Paste'];
+
+// The library's own copy of a book, found by ISBN or by name and author.
+async function inLibrary(b) {
+  const search = async (q) => (await library.books({ q, category: '', page: 0 }).catch(() => null))?.rows ?? [];
+  // By name first, as a book typed in by hand may have no ISBN.
+  const named = (await search(b.title)).some((x) => x.title.toLowerCase() === b.title.toLowerCase() && matches(x.author, (b.author ?? '').split(',')[0]));
+  return named || (!!b.isbn && (await search(b.isbn)).some((x) => x.isbn === b.isbn));
+}
+
+// Collects many books, searched on the internet, typed or pasted, and adds them together.
 export function ImportSheet({ onClose, act, busy }) {
+  const [way, setWay] = useState(WAYS[0]);
+  const [list, setList] = useState([]);
+  const [q, setQ] = useState('');
+  const [typed, setTyped] = useState({ title: '', author: '', price: '' });
   const [text, setText] = useState('');
-  const list = parse(text);
+  const pasted = parse(text);
+  const chosen = new Set(list.map((b) => b.key));
+  const put = (key) => (v) => setTyped((o) => ({ ...o, [key]: v }));
+
+  const add = (books) => setList((old) => {
+    const next = [...old];
+    for (const b of books) {
+      const key = bookKey(b);
+      if (next.length < MOST && !next.some((x) => x.key === key)) next.push({ copies: 1, ...b, key });
+    }
+    return next;
+  });
+  const change = (key, values) => setList((old) => old.map((b) => (b.key === key ? { ...b, ...values } : b)));
+  const drop = (key) => setList((old) => old.filter((b) => b.key !== key));
+  const toggle = async (b) => {
+    const key = bookKey(b);
+    if (chosen.has(key)) return drop(key);
+    add([b]);
+    if (await inLibrary(b)) change(key, { listed: true });
+  };
+  // A book the library already has is left out, because one repeated ISBN would stop the whole list.
+  const fresh = list.filter((b) => !b.listed);
+  const save = async () => {
+    const books = fresh.map(({ key, listed, ...b }) => ({ ...b, copies: Number(b.copies) || 1 }));
+    if (await act(() => library.importBooks(books))) onClose();
+  };
+
   return (
     <Sheet title="Add many books" onClose={onClose}>
-      <T s={12} c={C.mute}>One book on each line: title, author, category, copies, shelf, ISBN, price. Only the title is needed. You can paste rows from Excel.</T>
-      <Field label="Wings of Fire, A. P. J. Abdul Kalam, Biography, 2" value={text} onChangeText={setText} multiline style={{ minHeight: 160, paddingTop: 12, textAlignVertical: 'top' }} />
-      <Button title={`Add ${list.length} book${list.length === 1 ? '' : 's'}`} icon="checkmark" disabled={busy || !list.length}
-        onPress={async () => { if (await act(() => library.importBooks(list))) onClose(); }} />
+      <Chips items={WAYS} value={way} onChange={setWay} />
+      {way === 'Internet' && (
+        <>
+          <Search value={q} onChange={setQ} label="Search a book, then tick it" />
+          <BookSuggest query={q} onPick={toggle} chosen={chosen} />
+        </>
+      )}
+      {way === 'Manual' && (
+        <>
+          <Field label="Title" value={typed.title} onChangeText={put('title')} maxLength={150} />
+          <Field label="Author" value={typed.author} onChangeText={put('author')} maxLength={100} />
+          <Field label="Price ₹" value={typed.price} onChangeText={(v) => put('price')(digits(v))} keyboardType="number-pad" />
+          <Soft title="Add to list" disabled={!typed.title.trim()} onPress={() => {
+            add([{ title: typed.title.trim(), author: typed.author.trim(), price: Number(typed.price) || 0 }]);
+            setTyped({ title: '', author: '', price: '' });
+          }} />
+        </>
+      )}
+      {way === 'Paste' && (
+        <>
+          <T s={12} c={C.mute}>One book on each line: title, author, category, copies, shelf, ISBN, price. Only the title is needed. You can paste rows from Excel.</T>
+          <Field label="Wings of Fire, A. P. J. Abdul Kalam, Biography, 2" value={text} onChangeText={setText} multiline style={{ minHeight: 120, paddingTop: 12, textAlignVertical: 'top' }} />
+          <Soft title="Add to list" disabled={!pasted.length} onPress={() => { add(pasted); setText(''); }} />
+        </>
+      )}
+      {list.length > 0 && <T w="m">{`Selected (${list.length})`}</T>}
+      {list.map((b) => (
+        <Card key={b.key} style={[st.row, { backgroundColor: C.bg, padding: 10, gap: 10 }]}>
+          <Cover title={b.title} url={b.cover_url} width={34} />
+          <View style={{ flex: 1 }}>
+            <T s={14} w="m" numberOfLines={2}>{b.title}</T>
+            <T s={12} c={b.listed ? C.warn : C.mute} numberOfLines={1}>{b.listed ? 'Already in library, will be skipped' : b.author}</T>
+          </View>
+          {!b.listed && <Field label="Copies" value={String(b.copies)} onChangeText={(v) => change(b.key, { copies: digits(v) })} keyboardType="number-pad" style={{ width: 56, textAlign: 'center', paddingHorizontal: 4 }} />}
+          <Small title="✕" color={C.bad} onPress={() => drop(b.key)} />
+        </Card>
+      ))}
+      <Button title={`Add ${fresh.length} book${fresh.length === 1 ? '' : 's'}`} icon="checkmark" disabled={busy || !fresh.length} onPress={save} />
     </Sheet>
   );
 }
