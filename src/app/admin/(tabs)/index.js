@@ -39,6 +39,8 @@ export default function AdminHome() {
     ['Inventory', 'inventory', '/teacher/inventory'],
     ['Calendar', 'calendar', '/teacher/calendar'],
     ['Library', 'library', '/teacher/library'],
+    ['Substitute', 'cover', '/admin/cover'],
+    ['Exam seats', 'exams', '/admin/exams'],
   ] : [];
   const here = data?.marked ? data.present / data.marked : 0;
   const date = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -121,11 +123,11 @@ export default function AdminHome() {
 
 const s = StyleSheet.create({
   hero: { backgroundColor: C.ink, borderRadius: 24, overflow: 'hidden', paddingBottom: 36 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 },
   counts: { flexDirection: 'row', backgroundColor: C.card, borderRadius: 22, paddingVertical: 14, marginTop: -34, marginHorizontal: 12, boxShadow: '0 8px 20px rgba(21,29,69,0.10)' },
   count: { flex: 1, alignItems: 'center', gap: 2 },
   split: { borderLeftWidth: 1, borderLeftColor: C.line },
-  cell: { width: '24%' },
+  cell: { width: '25%' },
   tile: { alignItems: 'center', gap: 6 },
   icon: { width: 66, height: 66, borderRadius: 22, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -4, right: 6, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 4, backgroundColor: C.bad, borderWidth: 2, borderColor: C.bg, alignItems: 'center', justifyContent: 'center' },

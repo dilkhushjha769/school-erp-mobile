@@ -9,7 +9,7 @@ import Icon from '../ui/Icon';
 import Art from '../ui/Art';
 import { useStore } from '../store';
 
-const look = { fee: 'fees', work: 'work', doc: 'documents', event: 'calendar', leave: 'leave', help: 'help', library: 'library' };
+const look = { fee: 'fees', work: 'work', doc: 'documents', event: 'calendar', leave: 'leave', help: 'help', library: 'library', exam: 'calendar' };
 
 export default function Notifications() {
   const { notices, readNotice, readAll, reload } = useStore();

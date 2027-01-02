@@ -75,6 +75,15 @@ export default function Home() {
         <Ionicons name="chevron-forward" size={20} color={C.mute} />
       </Card>
 
+      <Card style={st.row} onPress={() => router.push('/exams')}>
+        <StudentIcon name="grade" size={40} />
+        <View style={{ flex: 1 }}>
+          <T w="b">My exams</T>
+          <T s={12} c={C.mute}>Datesheet and where I sit</T>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={C.mute} />
+      </Card>
+
       <View style={s.grid}>
         {links.map(([label, icon, href]) => (
           <Pressable key={href} accessibilityRole="button" style={({ pressed }) => [s.tile, pressed && { opacity: 0.5 }]} onPress={() => router.push(href)}>
