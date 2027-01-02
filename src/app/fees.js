@@ -21,11 +21,11 @@ export default function Fees() {
   return (
     <Screen title="Fees" back>
       <Card style={{ alignItems: 'center', backgroundColor: C.ink, gap: 12, paddingVertical: 24 }}>
-        <Ring value={total ? paid / total : 0} size={150} width={14} color={C.bus} track="#3A3A42">
+        <Ring value={total ? paid / total : 0} size={150} width={14} color={C.bus} track="#343E73">
           <T s={28} w="b" c="#fff">{total ? Math.round((paid / total) * 100) : 0}%</T>
-          <T s={12} c="#C9C9D1">paid</T>
+          <T s={12} c="#C5CAE8">paid</T>
         </Ring>
-        <T s={13} c="#C9C9D1">{`${rs(paid)} of ${rs(total)}`}</T>
+        <T s={13} c="#C5CAE8">{`${rs(paid)} of ${rs(total)}`}</T>
       </Card>
 
       {open && (

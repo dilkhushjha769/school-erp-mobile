@@ -18,7 +18,7 @@ export const DayTabs = ({ value, today, onChange }) => (
     {DAYS.map((d, i) => {
       const on = value === i + 1;
       return (
-        <Pressable key={d} accessibilityRole="button" accessibilityLabel={d} accessibilityState={{ selected: on }} onPress={() => onChange(i + 1)} style={[s.day, on && { backgroundColor: C.primary }]}>
+        <Pressable key={d} accessibilityRole="button" accessibilityLabel={d} accessibilityState={{ selected: on }} onPress={() => onChange(i + 1)} style={[s.day, on && { backgroundColor: C.ink }]}>
           <T s={13} w="b" c={on ? '#fff' : C.mute}>{d}</T>
           <View style={[s.dot, today === i + 1 && { backgroundColor: C.bus }]} />
         </Pressable>

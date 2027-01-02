@@ -64,7 +64,7 @@ export default function Login({ onSignedIn }) {
           <View style={[s.sky, { paddingTop: inset.top + 24 }]}>
             <Appear style={{ alignItems: 'center', gap: 4, paddingHorizontal: 24 }}>
               <T s={24} w="b" c="#fff" style={{ textAlign: 'center' }}>{SCHOOL_NAME}</T>
-              <T s={13} c="#C9C9D1">Your school day, in one place</T>
+              <T s={13} c="#C5CAE8">Your school day, in one place</T>
             </Appear>
             <View>
               <SchoolScene width={wide} />
@@ -112,7 +112,7 @@ export default function Login({ onSignedIn }) {
 
 const s = StyleSheet.create({
   sky: { backgroundColor: C.ink, gap: 8 },
-  road: { height: 28, backgroundColor: '#26262C' },
+  road: { height: 28, backgroundColor: '#2B356A' },
   panel: { flexGrow: 1, backgroundColor: C.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, marginTop: -28, padding: 24, gap: 16 },
   field: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 56, borderRadius: 18, backgroundColor: C.card, paddingHorizontal: 16, borderWidth: 1.5, borderColor: C.line },
   fieldOn: { borderColor: C.primary, boxShadow: `0 0 0 4px ${C.soft}` },

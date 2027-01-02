@@ -1,5 +1,5 @@
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-export const EVENT_LOOK = { Event: ['#1C1C22', '#ECECF0'], Meeting: ['#B86E00', '#FFF0D6'], Holiday: ['#D63F35', '#FCE5E3'] };
+export const EVENT_LOOK = { Event: ['#3546D0', '#E9ECFC'], Meeting: ['#B86E00', '#FFF0D6'], Holiday: ['#D63F35', '#FCE5E3'] };
 
 // month is 0-11
 export const iso = (year, month, day) => `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
