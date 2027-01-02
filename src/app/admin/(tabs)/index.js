@@ -44,8 +44,6 @@ export default function AdminHome() {
     ['Inventory', 'inventory', '/teacher/inventory'],
     ['Calendar', 'calendar', '/teacher/calendar'],
     ['Library', 'library', '/teacher/library'],
-    ['Substitute', 'cover', '/admin/cover'],
-    ['Exam seats', 'exams', '/admin/exams'],
   ] : [];
   const here = data?.marked ? data.present / data.marked : 0;
   const date = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -104,6 +102,17 @@ export default function AdminHome() {
           </Appear>
         ))}
       </View>
+
+      {data && (
+        <Card style={[st.row, { backgroundColor: C.ink, gap: 14 }]} onPress={() => router.push('/admin/academics')}>
+          <AdminIcon name="exams" />
+          <View style={{ flex: 1 }}>
+            <T s={16} w="b" c="#fff">Exams and substitutes</T>
+            <T s={12} c="#C5CAE8">Seating, datesheet, free lectures</T>
+          </View>
+          <Ionicons name="arrow-forward-circle" size={30} color={C.bus} />
+        </Card>
+      )}
 
       {strength.length > 0 && (
         <>

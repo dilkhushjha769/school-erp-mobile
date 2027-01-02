@@ -38,8 +38,9 @@ function demoBoard(date = dayIso(schoolToday())) {
         if (mine.some((m) => m[1] === subject)) { score += 30; why.push('Same subject'); }
         if (mine.length <= 2) why.push('Light day');
         score -= 3 * mine.length + 5 * covers.filter((c) => c.substitute_id === t.id).length;
-        return { id: t.id, name: t.name, score, why };
-      }).sort((a, b) => b.score - a.score).slice(0, 4);
+        const day = WEEK[t.id].map((m, n) => (n === i ? 'this' : covers.some((c) => c.date === date && c.substitute_id === t.id && c.start === PERIODS[n][0]) ? 'cover' : m ? 'busy' : 'free'));
+        return { id: t.id, name: t.name, score, why, day };
+      }).sort((a, b) => b.score - a.score).slice(0, 8);
     return [{ absent_id: absent.id, absent: absent.name, start, end, subject, cls, room: '', assigned: taken ? { id: taken.substitute_id, name: teacherName(taken.substitute_id) } : null, suggestions }];
   })).sort((a, b) => a.start.localeCompare(b.start));
   return { date, teachers: T, away: T.filter((t) => away(t.id, date)), lectures };
@@ -145,7 +146,7 @@ const demo = {
       if (released(p.date)) {
         days[p.date].rooms.forEach((r) => {
           const me = r.seats.find((s) => s.name === data.student.name);
-          if (me) seat = { room: r.room, bench: me.bench, side: me.side, per: r.per, benches: r.benches, teacher: r.teacher, others: r.seats.map(({ bench, side, cls }) => ({ bench, side, cls })) };
+          if (me) seat = { room: r.room, bench: me.bench, side: me.side, per: r.per, benches: r.benches, teacher: r.teacher, others: r.seats.map(({ bench, side, cls, roll }) => ({ bench, side, cls, roll })) };
         });
       }
       return { date: p.date, subject: p.subject, start: p.start, seat };

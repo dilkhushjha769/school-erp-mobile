@@ -2,12 +2,13 @@
 import { useState } from 'react';
 import { TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
-import { Card, T, Button, Chips, Tiles } from './kit';
+import { T, Button, Chips, Tiles } from './kit';
 import { C, SUBJECTS } from './theme';
 import { Days, Soft, input } from './teacher';
 import { say } from './pick';
 import { dayIso } from './dates';
 import { school, schoolToday } from '../examData';
+import { gradeOf, subjectsFor } from '../academics';
 
 // XMLHttpRequest reads a picked file on the phone and on the web.
 const read = (uri) => new Promise((done, fail) => {
@@ -35,14 +36,20 @@ export function parseSheet(text, classes) {
   return { papers, bad };
 }
 
-export default function AddPapers({ classes, busy, run }) {
+export default function AddPapers({ classes, busy, run, onDone }) {
   const [how, setHow] = useState('Tap');
   const [date, setDate] = useState(() => { const d = schoolToday(); d.setDate(d.getDate() + 1); return dayIso(d); });
   const [picked, setPicked] = useState([]);
   const [subject, setSubject] = useState('');
   const [text, setText] = useState('');
 
-  const add = (papers) => run(() => school.upload(papers));
+  // The usual subjects of the chosen classes, so the list stays short.
+  const usual = [...new Set((picked.length ? picked : classes).flatMap((c) => subjectsFor(gradeOf(c))))];
+  const add = async (papers) => {
+    const ok = await run(() => school.upload(papers));
+    if (ok) onDone?.();
+    return ok;
+  };
   const addTapped = async () => {
     if (await add(picked.map((cls) => ({ date, cls, subject: subject.trim() })))) { setPicked([]); setSubject(''); }
   };
@@ -60,7 +67,7 @@ export default function AddPapers({ classes, busy, run }) {
   };
 
   return (
-    <Card style={{ gap: 12 }}>
+    <View style={{ gap: 12 }}>
       <Tiles items={[['Tap', 'hand-left'], ['Upload', 'cloud-upload']]} value={how} onChange={setHow} />
       {how === 'Tap' ? (
         <>
@@ -73,7 +80,7 @@ export default function AddPapers({ classes, busy, run }) {
             })}
           </View>
           <T s={12} c={C.mute}>Subject</T>
-          <Chips items={Object.entries(SUBJECTS).filter(([k]) => k !== 'brk').map(([, v]) => v.name)} value={subject} onChange={setSubject} />
+          <Chips items={(picked.length ? usual : usual.slice(0, 10)).map((k) => SUBJECTS[k].name)} value={subject} onChange={setSubject} />
           <TextInput style={input} value={subject} onChangeText={setSubject} placeholder="Or type another" placeholderTextColor={C.mute} accessibilityLabel="Subject" maxLength={40} />
           <Button icon="add" title="Add to datesheet" disabled={busy || !picked.length || !subject.trim()} onPress={addTapped} />
         </>
@@ -86,6 +93,6 @@ export default function AddPapers({ classes, busy, run }) {
           <Button icon="add" title="Add rows" disabled={busy || !text.trim()} onPress={() => addText(text)} />
         </>
       )}
-    </Card>
+    </View>
   );
 }

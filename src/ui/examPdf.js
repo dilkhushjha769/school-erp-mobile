@@ -20,7 +20,8 @@ function grid({ benches, per, seats, columns, mine, colors }) {
   const cell = (b) => `<td>${Array.from({ length: per }, (_, side) => {
     const x = at[`${b}.${side}`];
     const me = mine && mine.bench === b && mine.side === side;
-    const text = me ? 'YOU' : x ? `<b>${esc(short(x.cls))}</b>${x.name ? `<br>${esc(x.roll)} ${esc(x.name)}` : ''}` : '';
+    const roll = x?.roll ? `<br><b style="font-size:13px">Roll ${esc(x.roll)}</b>` : '';
+    const text = me ? `YOU${roll}` : x ? `<b>${esc(short(x.cls))}</b>${roll}${x.name ? `<br>${esc(x.name)}` : ''}` : '';
     return `<span class="seat${me ? ' me' : ''}" style="width:${per === 1 ? 100 : 49}%;${x ? `background:${colors[x.cls]}` : ''}">${text}</span> `;
   }).join('')}<div class="no">Bench ${b + 1}</div></td>`;
   const rows = Array.from({ length: Math.ceil(used / columns) }, (_, r) => `<tr>${Array.from({ length: columns }, (_, c) => (r * columns + c < used ? cell(r * columns + c) : '<td style="background:none"></td>')).join('')}</tr>`);

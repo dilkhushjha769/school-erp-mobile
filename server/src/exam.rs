@@ -238,14 +238,14 @@ pub async fn day(State(app): State<App>, user: User, Path(date): Path<NaiveDate>
     Ok(Json(json!({ "date": date, "columns": COLUMNS, "rooms": rooms })))
 }
 
-/// A student's datesheet, with their own seat once released. Other seats show only the class, never a name.
+/// A student's datesheet, with their own seat once released. Other seats show only class and roll number, never a name.
 pub async fn mine(State(app): State<App>, user: User) -> Result<Json<Value>> {
     user.student()?;
     let sql = r#"with t as (select (now() at time zone $3)::date as today) select coalesce(json_agg(x), '[]') from (
         select e.on_date as date, e.subject, to_char(e.starts, 'HH24:MI') as start,
           (select json_build_object('room', s.room, 'bench', s.bench, 'side', s.side, 'per', s.per_bench, 'benches', s.benches,
               'teacher', (select p.name from exam_duties u join profiles p on p.id = u.teacher_id where u.on_date = s.on_date and u.room = s.room),
-              'others', (select json_agg(json_build_object('bench', o.bench, 'side', o.side, 'cls', p.cls))
+              'others', (select json_agg(json_build_object('bench', o.bench, 'side', o.side, 'cls', p.cls, 'roll', p.roll))
                   from exam_seats o join profiles p on p.id = o.student_id where o.on_date = s.on_date and o.room = s.room))
             from exam_seats s join exam_days d on d.on_date = s.on_date and d.released_at is not null
             where s.on_date = e.on_date and s.student_id = $1) as seat

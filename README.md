@@ -78,14 +78,14 @@ Each teacher's timetable and salary slips are in `teacher_timetable` and `salary
 **After any change in `server/`, deploy the server again.** An old server answers new app features with 404.
 
 ## Substitute teachers
-A teacher opens **Leave and duties** and marks leave (an admin can also do it). **Substitute** in the office panel lists each open
+A teacher opens **Leave and duties** and marks leave (an admin can also do it). **Exams and substitutes → Substitutes** in the office panel lists each open
 lecture with the free teachers, ranked: teaches that class, then same subject, then lighter day and fewer recent covers.
 It is a fixed scoring rule, not a language model. **Allow** notifies the teacher. It uses the class timetables.
 
 ## Exam seating
 1. Count the benches of each classroom in **Inventory** (at most 2 students sit on a bench).
-2. In **Exam seats**, add the datesheet by tapping, or from CSV rows `date, class, subject, time`.
-3. **Generate**, check the seat maps, then **Approve**.
+2. In **Exams and substitutes → Datesheet**, add the datesheet by tapping, or from CSV rows `date, class, subject, time`.
+3. Under **Seating**, **Generate**, check the seat maps, then **Approve**.
 
 Classmates never share a bench, each day is mixed differently, and every room gets an invigilator.
 Students and teachers see the seats from 08:00 on the day before (the server checks every 5 minutes) and can save them as PDF.

@@ -103,8 +103,8 @@ export function SeatMap({ benches, per, seats, colors, columns = 3, mine }) {
                 const seat = (
                   <Pressable disabled={!x?.name} onPress={() => setPicked(x)} accessibilityLabel={`Bench ${b + 1}, seat ${side + 1}, ${me ? 'you' : x ? `${x.name ?? ''} ${x.cls}` : 'empty'}`}
                     style={[s.seat, { backgroundColor: x ? colors[x.cls] : '#F3E7D8' }, me && s.me, picked && picked === x && s.me]}>
-                    <T s={10} w="b" c={me ? C.ink : '#fff'}>{me ? 'YOU' : x ? short(x.cls) : ''}</T>
-                    {!!x?.roll && <T s={9} c="#fff">{x.roll}</T>}
+                    {x && <T s={9} w="m" c={me ? C.ink : '#fff'} numberOfLines={1}>{me ? 'YOU' : short(x.cls)}</T>}
+                    {!!x?.roll && <T s={15} w="b" c={me ? C.ink : '#fff'} numberOfLines={1} adjustsFontSizeToFit>{x.roll}</T>}
                   </Pressable>
                 );
                 return <View key={side} style={{ flex: 1 }}>{me ? <Pulse>{seat}</Pulse> : seat}</View>;
@@ -121,6 +121,7 @@ export function SeatMap({ benches, per, seats, colors, columns = 3, mine }) {
 
 export const Legend = ({ colors }) => (
   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+    <T s={12} c={C.mute}>Big number = roll no.</T>
     {Object.entries(colors).map(([cls, color]) => (
       <View key={cls} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
         <View style={{ width: 12, height: 12, borderRadius: 4, backgroundColor: color }} />
@@ -138,7 +139,7 @@ const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 },
   cell: { width: '33.33%', paddingHorizontal: 4, alignItems: 'center' },
   bench: { alignSelf: 'stretch', flexDirection: 'row', gap: 3, padding: 4, borderRadius: 10, backgroundColor: '#C98B4B' },
-  seat: { minHeight: 36, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  seat: { minHeight: 46, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   me: { backgroundColor: C.bus, borderWidth: 2, borderColor: C.ink },
   picked: { backgroundColor: C.soft, borderRadius: 12, padding: 10, alignItems: 'center' },
 });

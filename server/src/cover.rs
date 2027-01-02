@@ -87,6 +87,13 @@ pub async fn board(State(app): State<App>, user: User, Query(q): Query<Day>) -> 
     let assigned: Vec<(Uuid, NaiveTime, Uuid)> = sqlx::query_as("select absent_id, starts, substitute_id from substitutions where on_date = $1")
         .bind(date).fetch_all(&app.db).await?;
     let name = |id: Uuid| teachers.iter().find(|t| t.id == id).map_or("", |t| t.name.as_str());
+    // The day's periods, so each suggestion can show when that teacher is busy.
+    let mut slots: Vec<(NaiveTime, NaiveTime)> = periods.iter().map(|p| (p.starts, p.ends)).collect();
+    slots.sort();
+    slots.dedup_by_key(|s| s.0);
+    let strip = |t: &Teacher, p: &Period| -> Vec<&str> {
+        slots.iter().map(|&(a, b)| if a == p.starts { "this" } else if overlaps(&t.covering, a, b) { "cover" } else if overlaps(&t.lessons, a, b) { "busy" } else { "free" }).collect()
+    };
     let lectures: Vec<Value> = periods.iter().filter(|p| teachers.iter().any(|t| t.id == p.teacher_id && t.away)).map(|p| {
         let taken = assigned.iter().find(|a| a.0 == p.teacher_id && a.1 == p.starts);
         let mut ranked: Vec<_> = teachers.iter().filter_map(|t| score(t, p).map(|(points, why)| (points, why, t))).collect();
@@ -95,7 +102,7 @@ pub async fn board(State(app): State<App>, user: User, Query(q): Query<Day>) -> 
             "absent_id": p.teacher_id, "absent": name(p.teacher_id), "start": p.starts.format("%H:%M").to_string(),
             "end": p.ends.format("%H:%M").to_string(), "subject": p.subject, "cls": p.cls, "room": p.room,
             "assigned": taken.map(|a| json!({ "id": a.2, "name": name(a.2) })),
-            "suggestions": ranked.iter().take(4).map(|(points, why, t)| json!({ "id": t.id, "name": t.name, "score": points, "why": why })).collect::<Vec<_>>(),
+            "suggestions": ranked.iter().take(8).map(|(points, why, t)| json!({ "id": t.id, "name": t.name, "score": points, "why": why, "day": strip(t, p) })).collect::<Vec<_>>(),
         })
     }).collect();
     let away: Vec<Value> = teachers.iter().filter(|t| t.away).map(|t| json!({ "id": t.id, "name": t.name })).collect();
@@ -171,7 +178,7 @@ pub async fn add_leave(State(app): State<App>, user: User, Json(l): Json<NewLeav
     for date in rooms { crate::exam::give_duties(&app, date).await?; }
     if user.role == "teacher" {
         let admins: Vec<Uuid> = sqlx::query_scalar("select id from profiles where role = 'admin'").fetch_all(&app.db).await?;
-        app.tell(&admins, "cover", &format!("{name} is on leave from {}", l.from.format("%-d %b")), "/admin/cover").await?;
+        app.tell(&admins, "cover", &format!("{name} is on leave from {}", l.from.format("%-d %b")), "/admin/academics").await?;
     }
     Ok(StatusCode::CREATED)
 }
