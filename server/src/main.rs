@@ -2,7 +2,9 @@ mod admin;
 mod attendance;
 mod auth;
 mod bus;
+mod cover;
 mod error;
+mod exam;
 mod faces;
 mod files;
 mod finance;
@@ -85,6 +87,7 @@ async fn main() {
 
     tokio::spawn(staff::run_rules(app.clone()));
     tokio::spawn(library::run_daily(app.clone()));
+    tokio::spawn(exam::run_release(app.clone()));
 
     let routes = Router::new()
         .route("/health", get(|| async { "ok" }))
@@ -109,6 +112,16 @@ async fn main() {
         .route("/admin/import/read", post(office::read_import))
         .route("/admin/routes", get(admin::routes).post(admin::save_route))
         .route("/admin/routes/{id}", delete(admin::remove_route))
+        .route("/admin/cover", get(cover::board).put(cover::assign))
+        .route("/staff/leave", post(cover::add_leave))
+        .route("/staff/leave/{id}", delete(cover::remove_leave))
+        .route("/staff/duties", get(cover::duties))
+        .route("/admin/exams", get(exam::overview))
+        .route("/admin/exams/datesheet", axum::routing::put(exam::upload).delete(exam::remove_paper))
+        .route("/admin/exams/generate", post(exam::generate))
+        .route("/admin/exams/approve", post(exam::approve))
+        .route("/staff/exams/{date}", get(exam::day))
+        .route("/me/exams", get(exam::mine))
         .route("/staff/classes", get(attendance::classes))
         .route("/staff/attendance", get(attendance::roster).put(attendance::save))
         .route("/staff/attendance/schedule", axum::routing::put(attendance::set_schedule))

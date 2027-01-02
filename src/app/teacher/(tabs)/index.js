@@ -130,6 +130,17 @@ export default function TeacherHome() {
       {error && <Card style={{ gap: 12 }}><T c={C.bad}>{error}</T><Button title="Try again" onPress={load} /></Card>}
       {!classes && !error && <ActivityIndicator color={C.primary} />}
 
+      <Card style={st.row} onPress={() => router.push('/teacher/duties')}>
+        <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="swap-horizontal" size={22} color={C.primary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <T w="b" s={15}>Leave and duties</T>
+          <T s={12} c={C.mute}>Extra lectures and exam room</T>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={C.mute} />
+      </Card>
+
       {mine.map((c, n) => {
         const marked = c.students > 0 && c.marked >= c.students;
         return (

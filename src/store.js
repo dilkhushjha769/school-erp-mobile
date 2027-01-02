@@ -82,6 +82,13 @@ export function Store({ children }) {
           const next = me.photo_key && me.photo_key === old.profile?.photo_key ? { ...me, photo: old.profile.photo } : me;
           return JSON.stringify(next) === JSON.stringify(old.profile) ? old : { ...old, profile: next };
         });
+        // Teachers have no notice list, so new lecture and exam news is raised on the phone when there is no push.
+        if (me.role === 'teacher' && !me.must_change && !pushToken.current) {
+          const { news = [] } = await api.duties().catch(() => ({}));
+          if (v !== version.current) return;
+          if (seen.current) news.filter((n) => !seen.current.has(n.id)).forEach((n) => notifyLocal(n.title, n.href));
+          seen.current = new Set(news.map((n) => n.id));
+        }
         return setError(null);
       }
       const raw = await api.state();

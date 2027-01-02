@@ -44,6 +44,8 @@ export default function AdminHome() {
     ['Inventory', 'inventory', '/teacher/inventory'],
     ['Calendar', 'calendar', '/teacher/calendar'],
     ['Library', 'library', '/teacher/library'],
+    ['Substitute', 'cover', '/admin/cover'],
+    ['Exam seats', 'exams', '/admin/exams'],
   ] : [];
   const here = data?.marked ? data.present / data.marked : 0;
   const date = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
