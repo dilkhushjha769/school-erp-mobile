@@ -31,7 +31,7 @@ export default function PhotoSheet({ open, photo, onClose, onPhoto, onRemove }) 
           <Ionicons name="close" size={30} color="#fff" style={{ position: 'absolute', top: 48, right: 24 }} />
         </Pressable>
       ) : (
-        <Pressable accessibilityLabel="Close" onPress={close} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(21,29,69,0.4)' }}>
+        <Pressable accessibilityLabel="Close" onPress={close} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20,20,24,0.4)' }}>
           <View style={{ backgroundColor: C.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, paddingBottom: 32 + bottom }}>
             {rows.map(([icon, label, press]) => (
               <Pressable key={label} accessibilityRole="button" onPress={press} style={({ pressed }) => [st.row, { minHeight: 52, opacity: pressed ? 0.5 : 1 }]}>

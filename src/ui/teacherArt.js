@@ -29,17 +29,17 @@ export function Board({ done, width = 110 }) {
         <Svg width={width} height={width * 0.82} viewBox="0 0 110 90">
           {done ? (
             <G>
-              <Path d="M42 12q-8 8 0 16M58 8q-8 9 0 19" stroke="#C5CAE8" strokeWidth="4" fill="none" strokeLinecap="round" />
+              <Path d="M42 12q-8 8 0 16M58 8q-8 9 0 19" stroke="#C9C9D1" strokeWidth="4" fill="none" strokeLinecap="round" />
               <Path d="M24 36h52v22a20 20 0 0 1-20 20H44a20 20 0 0 1-20-20z" fill={C.bus} />
               <Path d="M76 44h6a10 10 0 0 1 0 20h-8" stroke={C.bus} strokeWidth="6" fill="none" />
-              <Rect x="16" y="80" width="68" height="6" rx="3" fill="#7C8AF0" />
+              <Rect x="16" y="80" width="68" height="6" rx="3" fill="#8A8A96" />
             </G>
           ) : (
             <G>
               <Rect x="8" y="8" width="94" height="58" rx="9" fill="#2F7D68" />
               <Path d="M20 24h34M20 36h22" stroke="#fff" strokeWidth="4" strokeLinecap="round" />
               <Circle cx="80" cy="36" r="13" fill="none" stroke={C.bus} strokeWidth="4" />
-              <Rect x="22" y="72" width="46" height="8" rx="3" fill="#7C8AF0" />
+              <Rect x="22" y="72" width="46" height="8" rx="3" fill="#8A8A96" />
               <Rect x="28" y="81" width="46" height="8" rx="3" fill="#C23A78" />
               <Circle cx="90" cy="76" r="11" fill="#D63F35" />
               <Path d="M90 66q0-7 7-8" stroke="#6FD3A8" strokeWidth="3" fill="none" strokeLinecap="round" />

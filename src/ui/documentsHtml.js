@@ -10,12 +10,12 @@ const page = (title, sub, body, landscape) => `<!doctype html><html><head><meta 
 <style>
   @page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 12mm; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  body { font-family: sans-serif; color: #151D45; margin: 0; padding: 0 1px; }
+  body { font-family: sans-serif; color: #141418; margin: 0; padding: 0 1px; }
   h1 { font-size: 20px; margin: 0; } h2 { font-size: 14px; margin: 14px 0 6px; }
-  p { color: #6B7294; font-size: 11px; margin: 4px 0 12px; }
+  p { color: #6E6E78; font-size: 11px; margin: 4px 0 12px; }
   table { width: 100%; border-collapse: collapse; }
-  th, td { border: 1px solid #E4E7F2; padding: 6px; font-size: 11px; text-align: left; }
-  th { background: #E9ECFC; }
+  th, td { border: 1px solid #E6E6EA; padding: 6px; font-size: 11px; text-align: left; }
+  th { background: #ECECF0; }
   tr { break-inside: avoid; }
   .months { display: flex; flex-wrap: wrap; gap: 8px; }
   .month { width: 32%; break-inside: avoid; }

@@ -54,7 +54,7 @@ export default function StudentLibrary() {
           <Card style={x.hero}>
             <View style={{ flex: 1, gap: 2 }}>
               <Count value={now.length} s={40} w="b" c="#fff" />
-              <T s={13} c="#C5CAE8">{now.length === 1 ? 'book with you' : 'books with you'}</T>
+              <T s={13} c="#C9C9D1">{now.length === 1 ? 'book with you' : 'books with you'}</T>
               {fines > 0 && <View style={x.fine}><T s={12} w="b">{`Fine ₹${fines}`}</T></View>}
             </View>
             <Shelf width={150} />

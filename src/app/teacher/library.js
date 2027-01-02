@@ -191,7 +191,7 @@ export default function Library() {
             <Card style={s.hero}>
               <View style={{ flex: 1, gap: 2 }}>
                 <Count value={data.stats.issued} s={40} w="b" c="#fff" />
-                <T s={13} c="#C5CAE8">books out today</T>
+                <T s={13} c="#C9C9D1">books out today</T>
               </View>
               <Shelf width={150} />
             </Card>

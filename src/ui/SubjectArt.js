@@ -8,8 +8,8 @@ const art = {
   // calculator
   math: (
     <G>
-      <Rect x="12" y="5" width="40" height="55" rx="8" fill="#26348F" />
-      <Rect x="12" y="3" width="40" height="54" rx="8" fill="#4356E0" />
+      <Rect x="12" y="5" width="40" height="55" rx="8" fill="#0E0E12" />
+      <Rect x="12" y="3" width="40" height="54" rx="8" fill="#33333D" />
       <Rect x="17" y="9" width="30" height="13" rx="3" fill="#CFF5E3" />
       <Path d="M36 13v6M40 13h4l-3 6" stroke="#1C5B43" strokeWidth="2" fill="none" />
       {[0, 1, 2].map((r) => [0, 1, 2].map((c) => (

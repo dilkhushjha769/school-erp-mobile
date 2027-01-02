@@ -8,12 +8,12 @@ import { Loading, useLoad } from '../../../ui/teacher';
 import { Appear } from '../../../ui/motion';
 import { Ionicons } from '@expo/vector-icons';
 import SchoolArt from '../../../ui/schoolArt';
-import StageArt from '../../../ui/stageArt';
+import GradeArt, { GRADE_LOOK } from '../../../ui/gradeArt';
 import { office } from '../../../adminData';
 import { GRADES, gradeOf, sectionOf } from '../../../academics';
 
-// Primary, middle, secondary, senior secondary: the stages of an Indian school. [name, from, to, colour, tint]
-const STAGES = [['Primary', 1, 5, '#13875F', '#DFF4EC'], ['Middle', 6, 8, '#3546D0', '#E9ECFC'], ['Secondary', 9, 10, '#C23A78', '#FBE7F0'], ['Senior secondary', 11, 12, '#7A45C4', '#F0E8FB']];
+// Primary, middle, secondary, senior secondary: the stages of an Indian school. [name, from, to, colour]
+const STAGES = [['Primary', 1, 5, '#13875F'], ['Middle', 6, 8, '#B86E00'], ['Secondary', 9, 10, '#C23A78'], ['Senior secondary', 11, 12, '#7A45C4']];
 
 export default function Classes() {
   const job = useCallback(() => office.overview(), []);
@@ -34,7 +34,7 @@ export default function Classes() {
           <SchoolArt name="school" width={130} />
         </Card>
       )}
-      {data && STAGES.map(([stage, from, to, color, tint], n) => (
+      {data && STAGES.map(([stage, from, to, color], n) => (
         <Appear key={stage} delay={n * 50} style={{ gap: 10 }}>
           <View style={st.row}>
             <View style={{ width: 4, height: 16, borderRadius: 2, backgroundColor: color }} />
@@ -45,16 +45,17 @@ export default function Classes() {
             {GRADES.slice(from - 1, to).map((g) => {
               const sections = classes.filter((c) => gradeOf(c.cls) === g);
               const students = sections.reduce((sum, c) => sum + c.students, 0);
+              const [shade, wash] = GRADE_LOOK[g - 1];
               return (
                 <Pressable key={g} accessibilityRole="button" accessibilityLabel={`Class ${g}, ${students} students, ${sections.length} sections`}
                   onPress={() => router.push({ pathname: '/admin/grade', params: { n: String(g) } })}
                   style={({ pressed }) => [styles.tile, pressed && { transform: [{ scale: 0.96 }] }]}>
-                  <View style={[styles.cover, { backgroundColor: tint }]}><StageArt stage={n} /></View>
+                  <View style={[styles.cover, { backgroundColor: wash }]}><GradeArt grade={g} /></View>
                   <View style={{ padding: 12, gap: 8 }}>
                     <T s={16} w="b">{`Class ${g}`}</T>
                     <View style={styles.sections}>
                       {sections.map((c) => (
-                        <View key={c.cls} style={[styles.section, { backgroundColor: tint }]}><T s={11} w="b" c={color}>{sectionOf(c.cls)}</T></View>
+                        <View key={c.cls} style={[styles.section, { backgroundColor: wash }]}><T s={11} w="b" c={shade}>{sectionOf(c.cls)}</T></View>
                       ))}
                       {!sections.length && <T s={11} c={C.warn}>No section</T>}
                     </View>

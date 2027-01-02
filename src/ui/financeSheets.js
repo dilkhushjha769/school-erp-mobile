@@ -131,7 +131,7 @@ export function ExpenseSheet({ categories, chosen, onClose, save }) {
 }
 
 const ICONS = ['flash', 'bus', 'pencil', 'construct', 'water', 'wifi', 'fast-food', 'football', 'medkit', 'people', 'home', 'gift'];
-const COLORS = ['#3546D0', '#13875F', '#C23A78', '#B86E00', '#0E7C99', '#7A45C4', '#D63F35'];
+const COLORS = ['#1C1C22', '#13875F', '#C23A78', '#B86E00', '#0E7C99', '#7A45C4', '#D63F35'];
 
 export function CategorySheet({ onClose, save }) {
   const [name, setName] = useState('');
@@ -219,7 +219,7 @@ export function SchoolSheet({ school, onClose, save }) {
 }
 
 const s = StyleSheet.create({
-  back: { flex: 1, backgroundColor: 'rgba(21,29,69,0.45)' },
+  back: { flex: 1, backgroundColor: 'rgba(20,20,24,0.45)' },
   sheet: { backgroundColor: C.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: '88%' },
   money: { minWidth: 150, fontSize: 34, height: 60, textAlign: 'center' },
   method: { flex: 1, minHeight: 66, borderRadius: 16, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', gap: 4 },
