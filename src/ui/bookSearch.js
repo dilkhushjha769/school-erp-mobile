@@ -32,15 +32,24 @@ async function google(q, signal) {
       isbn: (isbns.find((i) => i.type === 'ISBN_13') ?? isbns.find((i) => i.type === 'ISBN_10'))?.identifier ?? '',
       price: price ? Math.round(price) : 0,
       cover_url: https(v.imageLinks?.thumbnail ?? v.imageLinks?.smallThumbnail),
+      fame: v.ratingsCount ?? 0,
     };
   });
 }
 
+// Words that only make a search miss: titles of address and little joining words.
+const SKIP = new Set(['dr', 'mr', 'mrs', 'prof', 'shri', 'the', 'of', 'a', 'an', 'by']);
+
 async function openLibrary(q, signal) {
   const typed = words(q);
-  const query = [...typed.slice(0, -1), `${typed.at(-1)}*`].join(' '); // the last word may be half typed
-  const fields = 'title,author_name,publisher,isbn,cover_i';
-  const data = await json(`https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=20&fields=${fields}`, signal);
+  const useful = typed.filter((w) => w.length > 1 && !SKIP.has(w));
+  const fields = 'title,author_name,publisher,isbn,cover_i,edition_count,readinglog_count';
+  // A `*` on every word finds "Wings" from "wing" and works while a word is half typed.
+  const ask = (list) => json(`https://openlibrary.org/search.json?q=${encodeURIComponent(list.map((w) => `${w}*`).join(' '))}&limit=20&fields=${fields}`, signal);
+  const list = useful.length ? useful : typed;
+  let data = await ask(list);
+  // A long search such as a title with the author's initials can miss; the first words still find it.
+  if (!data.docs?.length && list.length > 2) data = await ask(list.slice(0, 2));
   return (data.docs ?? []).map((d) => ({
     title: cut(d.title, 150),
     author: cut((d.author_name ?? []).slice(0, 2).join(', '), 100),
@@ -49,15 +58,19 @@ async function openLibrary(q, signal) {
     isbn: d.isbn?.find((i) => i.length === 13) ?? d.isbn?.[0] ?? '',
     price: 0,
     cover_url: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg` : '',
+    fame: (d.edition_count ?? 0) + (d.readinglog_count ?? 0),
   }));
 }
 
-// Titles that begin with what was typed come first, then titles holding every word, then the rest.
-const score = (b, q) => {
-  const typed = words(q).join(' ');
-  const title = words(b.title).join(' ');
-  return (title.startsWith(typed) ? 8 : matches(title, typed) ? 4 : matches(`${title} ${b.author}`, typed) ? 2 : 0) + (b.cover_url ? 1 : 0);
+// How many of the typed words begin a word of the title or author. "A. P. J." counts as "apj".
+const hits = (b, q) => {
+  const have = words(`${b.title} ${b.author}`);
+  have.push(...words(`${b.title} ${b.author}`.replace(/\b(\p{L})\.\s*(?=\p{L}\b)/gu, '$1')));
+  const typed = words(q).filter((w) => !SKIP.has(w));
+  return typed.filter((w) => have.some((h) => h.startsWith(w))).length / (typed.length || 1);
 };
+// Best match first; among equal matches the best known book, then one with a picture.
+const rank = (q) => (a, b) => hits(b, q) - hits(a, q) || b.fame - a.fame || !!b.cover_url - !!a.cover_url;
 
 // Tells two books apart in a list of chosen ones.
 export const bookKey = (b) => `${words(b.title).join(' ')}|${words(b.author).join(' ')}`;
@@ -77,9 +90,9 @@ export async function suggestBooks(q, signal) {
     const id = `${words(b.title).join(' ')}|${words(b.author).at(-1) ?? ''}`;
     const had = unique.get(id);
     // The same book from both places: keep the first and fill its gaps from the second.
-    unique.set(id, had ? Object.fromEntries(Object.entries(had).map(([k, v]) => [k, v || b[k]])) : b);
+    unique.set(id, had ? { ...Object.fromEntries(Object.entries(had).map(([k, v]) => [k, v || b[k]])), fame: Math.max(had.fame, b.fame) } : b);
   }
-  const list = [...unique.values()].sort((a, b) => score(b, q) - score(a, q)).slice(0, 6);
+  const list = [...unique.values()].sort(rank(q)).slice(0, 8);
   if (good.length === asked.length) seen.set(key, list);
   return list;
 }

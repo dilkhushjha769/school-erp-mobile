@@ -64,10 +64,12 @@ const open = (member) => loans.filter((l) => !l.returned_on && (!member || l.mem
 const dues = (member) => loans.filter((l) => l.fine_status === 'due' && (!member || l.member_id === member)).reduce((a, l) => a + l.fine, 0);
 const shown = (b) => ({ ...b, copies: copies.filter((c) => c.book_id === b.id && c.status !== 'withdrawn').length, free: freeOf(b.id) });
 const has = (text, q) => text.toLowerCase().includes((q ?? '').trim().toLowerCase());
+// The most borrowed books are listed first.
+const borrowed = (b) => loans.filter((l) => find(copies, l.copy_id).book_id === b.id).length;
 const catalogue = ({ q = '', category = '', page = 0 }) => {
   const hit = books.filter((b) => !b.archived && (!category || b.category === category)
     && (matches(`${b.title} ${b.author} ${b.isbn} ${b.shelf}`, q) || copies.some((c) => c.book_id === b.id && c.code.toLowerCase() === q.trim().toLowerCase())))
-    .sort((a, b) => a.title.localeCompare(b.title));
+    .sort((a, b) => borrowed(b) - borrowed(a) || a.title.localeCompare(b.title));
   return { total: hit.length, rows: hit.slice(page * 30, page * 30 + 30).map(shown) };
 };
 const categories = () => [...new Set(books.filter((b) => !b.archived).map((b) => b.category))].sort();

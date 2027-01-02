@@ -5,7 +5,7 @@ import { T, Button, Card, Chips, st } from './kit';
 import { Loading, Soft, niceDay } from './teacher';
 import { LibIcon, Cover, Face, Dots, Nothing } from './libraryArt';
 import { Sheet } from './financeSheets';
-import { Field, Search, Tag, Small, Loan, Choice, useSettled } from './libraryKit';
+import { Field, Search, Tag, Small, Loan, Choice, Facts, useSettled } from './libraryKit';
 import { labelsPdf } from './libraryReport';
 import { library } from './libraryData';
 import BookSuggest from './BookSuggest';
@@ -225,13 +225,8 @@ export function BookDetail({ book, onClose, act, stamp, open }) {
     <Sheet title={book.title} onClose={onClose}>
       <View style={{ alignItems: 'center', gap: 6 }}>
         <Cover title={book.title} url={book.cover_url} width={92} />
-        <T s={13} c={C.mute}>{book.author}</T>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 }}>
-          <Tag text={book.category} />
-          {!!book.shelf && <Tag text={`Shelf ${book.shelf}`} color={C.warn} />}
-          {book.price > 0 && <Tag text={`₹${book.price}`} color={C.good} />}
-        </View>
       </View>
+      <Facts book={book} />
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Choice icon="issue" label="Issue" onPress={() => open({ type: 'issue', book })} />
         <Choice icon="rules" label="Edit" delay={50} onPress={() => open({ type: 'book', book })} />

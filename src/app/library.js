@@ -5,8 +5,8 @@ import { Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, T, Button, Chips, Section, st } from '../ui/kit';
 import { Loading, Soft, useLoad, niceDay } from '../ui/teacher';
-import { Search, Field, Tag, Small, Loan, useSettled } from '../ui/libraryKit';
-import { LibIcon, Cover, Shelf, Nothing, Bounce, Count, Dots } from '../ui/libraryArt';
+import { Search, Field, Tag, Small, Loan, useSettled, BookTile, Facts } from '../ui/libraryKit';
+import { LibIcon, Cover, Shelf, Nothing, Bounce, Count } from '../ui/libraryArt';
 import { Sheet } from '../ui/financeSheets';
 import { Appear } from '../ui/motion';
 import { dayIso } from '../ui/dates';
@@ -117,11 +117,7 @@ export default function StudentLibrary() {
           <View style={x.covers}>
             {data.books.rows.map((b, i) => (
               <Bounce key={b.id} label={b.title} delay={Math.min(i, 9) * 40} style={x.cell} onPress={() => setPicked(b)}>
-                <View style={x.book}>
-                  <Cover title={b.title} url={b.cover_url} width={64} />
-                  <T s={12} w="m" numberOfLines={2} style={{ textAlign: 'center', minHeight: 34 }}>{b.title}</T>
-                  <Dots free={b.free} total={b.copies} />
-                </View>
+                <BookTile book={b} />
               </Bounce>
             ))}
           </View>
@@ -183,12 +179,8 @@ export default function StudentLibrary() {
           <Sheet title={picked.title} onClose={() => setPicked(null)}>
             <View style={{ alignItems: 'center', gap: 8 }}>
               <Cover title={picked.title} url={picked.cover_url} width={110} />
-              <T c={C.mute}>{picked.author}</T>
-              <View style={{ flexDirection: 'row', gap: 6 }}>
-                <Tag text={picked.free ? `${picked.free} available` : 'All out'} color={picked.free ? C.good : C.bad} />
-                {!!picked.shelf && <Tag text={`Shelf ${picked.shelf}`} color={C.warn} />}
-              </View>
             </View>
+            <Facts book={picked} />
             {mine ? <Button title={mine} icon="checkmark" disabled /> : !data.blocked && (
               <Button title="Reserve" icon="bookmark" disabled={busy} onPress={async () => { if (await act(() => library.reserve(picked.id), 'Reserved')) setPicked(null); }} />
             )}
@@ -204,8 +196,7 @@ const x = StyleSheet.create({
   fine: { alignSelf: 'flex-start', backgroundColor: C.bus, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4, marginTop: 4 },
   tab: { alignItems: 'center', gap: 4, paddingVertical: 10, borderRadius: 20, backgroundColor: C.card, borderWidth: 2, borderColor: C.card },
   tabOn: { borderColor: C.primary, backgroundColor: C.soft },
-  covers: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
+  covers: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '2.75%', rowGap: 10 },
   cell: { width: '31.5%' },
-  book: { backgroundColor: C.card, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', gap: 6 },
   fact: { backgroundColor: C.card, borderRadius: 20, paddingVertical: 14, alignItems: 'center', gap: 2 },
 });

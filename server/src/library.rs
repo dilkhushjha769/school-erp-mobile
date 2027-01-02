@@ -116,13 +116,14 @@ pub struct Search { #[serde(default)] q: String, #[serde(default)] category: Str
 /// A page of the catalogue with live counts. `free` leaves out copies kept for ready reservations.
 async fn catalogue(app: &App, s: &Search) -> Result<Value> {
     let sql = r#"with hit as (
-          select * from lib_books where not archived and ($2 = '' or category = $2)
+          select *, (select count(*) from lib_loans l join lib_copies c on c.id = l.copy_id where c.book_id = lib_books.id) as times
+          from lib_books where not archived and ($2 = '' or category = $2)
             and (not exists(select 1 from unnest(regexp_split_to_array(lower($1), '\s+')) word
                    where strpos(lower(title || ' ' || author || ' ' || isbn || ' ' || shelf), word) = 0)
                  or exists(select 1 from lib_copies c where c.book_id = lib_books.id and lower(c.code) = lower($1)))),
-        page as (select * from hit order by lower(title), id limit $3 offset $4)
-      select json_build_object('total', (select count(*) from hit), 'rows', coalesce((select json_agg(x order by lower(x.title), x.id) from (
-          select b.id, b.title, b.author, b.isbn, b.category, b.publisher, b.shelf, b.price, b.cover_url,
+        page as (select * from hit order by times desc, lower(title), id limit $3 offset $4)
+      select json_build_object('total', (select count(*) from hit), 'rows', coalesce((select json_agg(x order by x.times desc, lower(x.title), x.id) from (
+          select b.id, b.title, b.author, b.isbn, b.category, b.publisher, b.shelf, b.price, b.cover_url, b.times,
             (select count(*) from lib_copies where book_id = b.id and status <> 'withdrawn') as copies,
             greatest(0, (select count(*) from lib_copies where book_id = b.id and status = 'available')
               - (select count(*) from lib_holds where book_id = b.id and status = 'ready')) as free

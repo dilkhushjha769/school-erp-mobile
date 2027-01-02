@@ -4,11 +4,11 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, T, Button, Chips, Section, st } from '../../ui/kit';
-import { LibIcon, Cover, Shelf, Nothing, Bounce, Count, Face, Dots } from '../../ui/libraryArt';
+import { LibIcon, Cover, Shelf, Nothing, Bounce, Count, Face } from '../../ui/libraryArt';
 import TabIcon from '../../ui/TabIcon';
 import { Appear } from '../../ui/motion';
 import { Loading, Soft, useLoad, niceDay } from '../../ui/teacher';
-import { Search, Field, Tag, Small, Choice, useSettled } from '../../ui/libraryKit';
+import { Search, Field, Tag, Small, Choice, useSettled, BookTile } from '../../ui/libraryKit';
 import { BookSheet, ImportSheet, IssueSheet, BookDetail, DeskLoan, ReturnSheet, TextSheet, MemberSheet, RulesSheet, ResourceSheet } from '../../ui/librarySheets';
 import { booksPdf, loansPdf } from '../../ui/libraryReport';
 import { library } from '../../ui/libraryData';
@@ -49,11 +49,7 @@ function Books({ categories, stamp, open }) {
       <View style={s.covers}>
         {data?.rows.map((b, i) => (
           <Bounce key={b.id} label={b.title} delay={Math.min(i, 9) * 40} style={s.coverCell} onPress={() => open({ type: 'detail', book: b })}>
-            <View style={s.coverCard}>
-              <Cover title={b.title} url={b.cover_url} width={64} />
-              <T s={12} w="m" numberOfLines={2} style={{ textAlign: 'center', minHeight: 34 }}>{b.title}</T>
-              <Dots free={b.free} total={b.copies} />
-            </View>
+            <BookTile book={b} />
           </Bounce>
         ))}
       </View>
@@ -351,9 +347,8 @@ const s = StyleSheet.create({
   stats: { flexDirection: 'row', gap: 10 },
   stat: { flex: 1 },
   statBox: { backgroundColor: C.card, borderRadius: 20, paddingVertical: 12, alignItems: 'center', gap: 2 },
-  covers: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
+  covers: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '2.75%', rowGap: 10 },
   coverCell: { width: '31.5%' },
-  coverCard: { backgroundColor: C.card, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', gap: 6 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18, paddingTop: 8 },
   tile: { width: '33.33%', flexDirection: 'row' },
   bar: { flexDirection: 'row', backgroundColor: C.card, borderTopWidth: 1, borderColor: C.line, paddingVertical: 6 },

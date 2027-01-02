@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { T, Card, st } from './kit';
 import { input, niceDay } from './teacher';
 import { C } from './theme';
-import { Cover, LibIcon, Bounce } from './libraryArt';
+import { Cover, LibIcon, Bounce, Dots } from './libraryArt';
 import Ring from './Ring';
 
 // Waits for a pause in typing, so a search asks the server once and not for every letter.
@@ -73,6 +73,30 @@ export const Loan = ({ loan: l, who, today, children }) => (
   </Card>
 );
 
+// A book in a grid: cover, name, author, price and how many copies are free.
+export const BookTile = ({ book: b }) => (
+  <View style={s.tile}>
+    <Cover title={b.title} url={b.cover_url} width={64} />
+    <T s={12} w="m" numberOfLines={2} style={{ textAlign: 'center', lineHeight: 16, height: 32 }}>{b.title}</T>
+    <T s={11} c={C.mute} numberOfLines={1}>{b.author || ' '}</T>
+    <T s={11} w="m" c={b.price > 0 ? C.good : C.mute}>{b.price > 0 ? `₹${b.price}` : ' '}</T>
+    <Dots free={b.free} total={b.copies} />
+  </View>
+);
+
+// Everything known about a book, one line each. Empty details are left out.
+export const Facts = ({ book: b }) => (
+  <View style={s.facts}>
+    {[['Author', b.author], ['Category', b.category], ['Publisher', b.publisher], ['ISBN', b.isbn], ['Price', b.price > 0 && `₹${b.price}`],
+      ['Shelf', b.shelf], ['Available', `${b.free} of ${b.copies}`], ['Times borrowed', b.times > 0 && b.times]].filter(([, v]) => v).map(([label, value]) => (
+      <View key={label} style={{ flexDirection: 'row', gap: 12 }}>
+        <T s={13} c={C.mute} style={{ width: 100 }}>{label}</T>
+        <T s={13} w="m" style={{ flex: 1 }}>{value}</T>
+      </View>
+    ))}
+  </View>
+);
+
 // A picture button with one or two words under it.
 export const Choice = ({ icon, label, onPress, delay, badge }) => (
   <Bounce label={label} onPress={onPress} delay={delay} style={s.choice}>
@@ -90,6 +114,8 @@ const s = StyleSheet.create({
   tag: { borderRadius: 9, paddingHorizontal: 8, paddingVertical: 3 },
   small: { minHeight: 36, borderRadius: 12, paddingHorizontal: 14, justifyContent: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tile: { backgroundColor: C.card, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', gap: 4 },
+  facts: { backgroundColor: C.bg, borderRadius: 16, padding: 14, gap: 8 },
   choice: { flex: 1, minWidth: 72 },
   choiceBox: { alignSelf: 'center', width: 72, height: 72, borderRadius: 24, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', marginBottom: 6, boxShadow: '0 6px 14px rgba(21,29,69,0.08)' },
   badge: { position: 'absolute', top: -4, right: -4, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 5, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center' },
