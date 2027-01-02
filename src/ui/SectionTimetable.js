@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Card, T, Badge, Button, Chips, Check, st } from './kit';
+import { Card, T, Badge, Button, Check, st } from './kit';
 import { C, SUBJECTS } from './theme';
 import { Soft, input } from './teacher';
 import { Appear } from './motion';
+import { DayTabs, Rail } from './timetableKit';
 import SchoolArt from './schoolArt';
 import TeacherPick from './TeacherPick';
 import { office } from '../adminData';
@@ -50,23 +51,19 @@ export default function SectionTimetable({ cls, grade, data, run, busy }) {
 
   return (
     <View style={{ gap: 10 }}>
-      <Chips items={DAYS} value={DAYS[day - 1]} onChange={(d) => { setDay(DAYS.indexOf(d) + 1); setDraft(null); setOpen(null); }} />
+      <DayTabs value={day} onChange={(d) => { setDay(d); setDraft(null); setOpen(null); }} />
       {!detail.timetable.length && !draft && (
         <View style={{ alignItems: 'center', gap: 4 }}>
           <SchoolArt name="clock" width={130} />
           <T s={13} c={C.mute}>Tap a period to fill it</T>
         </View>
       )}
-      {slots.map((s) => {
+      {slots.map((s, i) => {
         const on = open === s.start;
         const teacher = teachers.find((t) => t.id === s.teacher_id)?.name;
         return (
-          <View key={s.start} style={st.row}>
-            <View style={{ width: 44 }}>
-              <T s={13} w="m">{s.start}</T>
-              <T s={11} c={C.mute}>{s.end}</T>
-            </View>
-            <Card style={{ flex: 1, padding: 10, gap: 10, borderWidth: 2, borderColor: on ? C.primary : C.card }}>
+          <Rail key={s.start} start={s.start} color={s.subject && s.subject !== 'brk' ? SUBJECTS[s.subject].color : C.line} first={i === 0} last={i === slots.length - 1}>
+            <Card style={{ padding: 10, gap: 10, borderWidth: 2, borderColor: on ? C.primary : C.card }}>
               <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${s.start}, ${s.subject ? SUBJECTS[s.subject].name : 'empty'}`}
                 style={st.row} onPress={() => setOpen(on ? null : s.start)}>
                 {s.subject ? <Badge subject={s.subject} size={38} /> : (
@@ -81,9 +78,17 @@ export default function SectionTimetable({ cls, grade, data, run, busy }) {
               </Pressable>
               {on && (
                 <Appear style={{ gap: 10 }}>
-                  <Chips items={[...subjects.map((x) => SUBJECTS[x].name), 'Break', 'Empty']}
-                    value={s.subject ? SUBJECTS[s.subject].name : 'Empty'}
-                    onChange={(n) => choose(s, n === 'Empty' ? undefined : Object.keys(SUBJECTS).find((k) => SUBJECTS[k].name === n))} />
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 8, backgroundColor: C.card, borderRadius: 16, paddingVertical: 10 }}>
+                    {[...subjects, 'brk', undefined].map((k) => (
+                      <Pressable key={k ?? 'empty'} accessibilityRole="button" accessibilityLabel={k ? SUBJECTS[k].name : 'Empty'} accessibilityState={{ selected: s.subject === k }}
+                        onPress={() => choose(s, k)} style={{ width: '25%', alignItems: 'center', gap: 4 }}>
+                        <View style={{ padding: 2, borderRadius: 18, borderWidth: 2, borderColor: s.subject === k ? C.primary : 'transparent' }}>
+                          {k ? <Badge subject={k} size={40} /> : <View style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="close" size={20} color={C.mute} /></View>}
+                        </View>
+                        <T s={10} w="m" numberOfLines={1}>{k ? SUBJECTS[k].name.split(' ')[0] : 'Empty'}</T>
+                      </Pressable>
+                    ))}
+                  </View>
                   {s.subject && s.subject !== 'brk' && teachers.length > 0 && (
                     <>
                       <T s={12} c={C.mute}>Teacher</T>
@@ -94,7 +99,7 @@ export default function SectionTimetable({ cls, grade, data, run, busy }) {
                 </Appear>
               )}
             </Card>
-          </View>
+          </Rail>
         );
       })}
       <Pressable style={[st.row, { justifyContent: 'center' }]} onPress={() => setWeek(!week)}>
