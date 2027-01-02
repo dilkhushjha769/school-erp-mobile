@@ -84,9 +84,9 @@ export const Tiles = ({ items, value, onChange }) => (
     {items.map(([label, icon]) => {
       const on = label === value;
       return (
-        <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChange(label)} style={[st.tile, on && { backgroundColor: C.ink }]}>
-          <Ionicons name={icon} size={24} color={on ? C.bus : C.primary} />
-          <T s={11} w="m" c={on ? '#fff' : C.ink}>{label}</T>
+        <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChange(label)} style={[st.tile, on && { backgroundColor: C.soft, borderColor: C.primary }]}>
+          <Ionicons name={on ? icon.replace('-outline', '') : icon} size={24} color={C.primary} />
+          <T s={11} w="m" c={on ? C.primary : C.ink}>{label}</T>
         </Pressable>
       );
     })}
@@ -132,7 +132,7 @@ export const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   section: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
   button: { minHeight: 52, borderRadius: 16, backgroundColor: C.primary, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
-  tile: { flex: 1, minHeight: 72, borderRadius: 18, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  tile: { flex: 1, minHeight: 72, borderRadius: 18, backgroundColor: C.card, borderWidth: 2, borderColor: C.card, alignItems: 'center', justifyContent: 'center', gap: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { paddingHorizontal: 14, minHeight: 36, justifyContent: 'center', borderRadius: 18, backgroundColor: C.card },
 });

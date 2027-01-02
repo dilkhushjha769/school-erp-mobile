@@ -66,11 +66,11 @@ export default function TeacherSalary() {
       {slip && (
         <>
           <Card style={{ backgroundColor: C.ink, gap: 6 }}>
-            <T s={12} c="#BFD8D2">{monthName(slip.month)}</T>
+            <T s={12} c="#C5CAE8">{monthName(slip.month)}</T>
             <T s={32} w="b" c="#fff">{money(net(slip))}</T>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Ionicons name={slip.paid_on ? 'checkmark-circle' : 'time'} size={16} color={C.bus} />
-              <T s={12} c="#BFD8D2">{slip.paid_on ? `Paid ${niceDay(slip.paid_on)}` : 'Not paid yet'}</T>
+              <T s={12} c="#C5CAE8">{slip.paid_on ? `Paid ${niceDay(slip.paid_on)}` : 'Not paid yet'}</T>
             </View>
           </Card>
           <Pay title="Earnings" rows={slip.earnings} color={C.good} />

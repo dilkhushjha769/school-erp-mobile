@@ -84,7 +84,7 @@ export default function Todo() {
         </Ring>
         <View style={{ flex: 1 }}>
           <T s={18} w="b" c="#fff">{!todos.length ? 'Start your list' : left ? `${left} to go` : 'All done'}</T>
-          <T s={13} c="#BFD8D2">{left ? 'Tick a task when you finish it' : 'Add the next thing below'}</T>
+          <T s={13} c="#C5CAE8">{left ? 'Tick a task when you finish it' : 'Add the next thing below'}</T>
         </View>
       </Card>
 

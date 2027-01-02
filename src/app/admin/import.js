@@ -16,7 +16,7 @@ import { SAMPLE, parseText, toStudents } from '../../ui/importRows';
 import { office } from '../../adminData';
 
 const SOURCES = [
-  ['file', 'Excel / CSV', 'document-text', '#13875F'], ['paste', 'Paste list', 'clipboard', '#0F766E'],
+  ['file', 'Excel / CSV', 'document-text', '#13875F'], ['paste', 'Paste list', 'clipboard', '#3546D0'],
   ['sheet', 'Google Sheet', 'link', '#B86E00'], ['photo', 'Photo of list', 'camera', '#C23A78'],
 ];
 

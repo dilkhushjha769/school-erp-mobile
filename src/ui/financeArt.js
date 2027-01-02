@@ -46,8 +46,8 @@ export function Wallet({ width = 120 }) {
       {coin(a, 0.18, 0.12, 0.3)}
       {coin(b, 0.55, 0.1, 0.22)}
       <Svg width={width} height={height} viewBox="0 0 100 82">
-        <Rect x="10" y="34" width="80" height="46" rx="11" fill="#5FB3A8" />
-        <Rect x="10" y="42" width="80" height="38" rx="11" fill="#1C8C82" />
+        <Rect x="10" y="34" width="80" height="46" rx="11" fill="#7C8AF0" />
+        <Rect x="10" y="42" width="80" height="38" rx="11" fill="#5566E0" />
         <Rect x="62" y="51" width="32" height="20" rx="8" fill="#fff" />
         <Circle cx="72" cy="61" r="4" fill={C.bus} />
       </Svg>

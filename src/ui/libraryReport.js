@@ -5,8 +5,8 @@ import { niceDay } from './teacher';
 
 const safe = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const page = (title, body) => `<!doctype html><html><head><meta charset="utf-8"><title>${safe(title)}</title><style>
-  body{font:12px sans-serif;color:#12302C;margin:24px}h1{font-size:18px}table{width:100%;border-collapse:collapse}
-  th,td{border:1px solid #ccd;padding:5px 7px;text-align:left}th{background:#E0F2EE}
+  body{font:12px sans-serif;color:#151D45;margin:24px}h1{font-size:18px}table{width:100%;border-collapse:collapse}
+  th,td{border:1px solid #ccd;padding:5px 7px;text-align:left}th{background:#E9ECFC}
   .labels{display:flex;flex-wrap:wrap;gap:8px}.label{border:1px dashed #889;padding:8px;width:150px;text-align:center;break-inside:avoid}
   .label svg{width:80px;height:80px}</style></head><body><h1>${safe(title)}</h1>${body}</body></html>`;
 const table = (head, rows) => `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${safe(c)}</td>`).join('')}</tr>`).join('')}</table>`;

@@ -14,7 +14,7 @@ import { useStore } from '../../store';
 import { C, SUBJECTS } from '../../ui/theme';
 
 const IDS = Object.keys(SUBJECTS).filter((id) => id !== 'brk');
-const TINTS = ['#0F766E', '#13875F', '#C23A78', '#B86E00', '#7A45C4'];
+const TINTS = ['#3546D0', '#13875F', '#C23A78', '#B86E00', '#7A45C4'];
 
 function Students({ cls, onClose }) {
   const [job] = useState(() => () => classData.list(cls));

@@ -24,7 +24,7 @@ export default function RollCall() {
       <View style={[st.row, { backgroundColor: C.ink, borderRadius: 20, padding: 18, gap: 14 }]}>
         <Ionicons name="camera" size={30} color={C.bus} />
         <View style={{ flex: 1 }}>
-          <T s={12} c="#BFD8D2">Camera takes it by itself</T>
+          <T s={12} c="#C5CAE8">Camera takes it by itself</T>
           <T s={20} w="b" c="#fff">{hours ? `${hours.auto} – ${hours.until}` : 'Off'}</T>
         </View>
       </View>

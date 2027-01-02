@@ -117,6 +117,6 @@ const s = StyleSheet.create({
   tile: { backgroundColor: C.card, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', gap: 4 },
   facts: { backgroundColor: C.bg, borderRadius: 16, padding: 14, gap: 8 },
   choice: { flex: 1, minWidth: 72 },
-  choiceBox: { alignSelf: 'center', width: 72, height: 72, borderRadius: 24, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', marginBottom: 6, boxShadow: '0 6px 14px rgba(18,48,44,0.08)' },
+  choiceBox: { alignSelf: 'center', width: 72, height: 72, borderRadius: 24, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', marginBottom: 6, boxShadow: '0 6px 14px rgba(21,29,69,0.08)' },
   badge: { position: 'absolute', top: -4, right: -4, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 5, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center' },
 });

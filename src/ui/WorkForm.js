@@ -65,7 +65,7 @@ export default function WorkForm({ quiz, cls, subjects: given, batches, picked, 
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(18,48,44,0.4)' }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(21,29,69,0.4)' }}>
         <Pressable accessibilityLabel="Close" onPress={onClose} style={{ flex: 1, minHeight: 48 }} />
         <View style={{ maxHeight: '92%', backgroundColor: C.card, borderTopLeftRadius: 24, borderTopRightRadius: 24 }}>
           <View style={[st.row, { padding: 16, paddingBottom: 8 }]}>

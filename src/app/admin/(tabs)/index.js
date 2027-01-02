@@ -15,7 +15,7 @@ import { office } from '../../../adminData';
 import { GRADES, gradeOf } from '../../../academics';
 import { useStore } from '../../../store';
 
-const COLORS = ['#0F766E', '#13875F', '#C23A78', '#B86E00', '#0E7C99', '#7A45C4'];
+const COLORS = ['#3546D0', '#13875F', '#C23A78', '#B86E00', '#0E7C99', '#7A45C4'];
 
 export default function AdminHome() {
   const { profile } = useStore();
@@ -127,7 +127,7 @@ export default function AdminHome() {
 const s = StyleSheet.create({
   hero: { backgroundColor: C.ink, borderRadius: 24, overflow: 'hidden', paddingBottom: 36 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 },
-  counts: { flexDirection: 'row', backgroundColor: C.card, borderRadius: 22, paddingVertical: 14, marginTop: -34, marginHorizontal: 12, boxShadow: '0 8px 20px rgba(18,48,44,0.10)' },
+  counts: { flexDirection: 'row', backgroundColor: C.card, borderRadius: 22, paddingVertical: 14, marginTop: -34, marginHorizontal: 12, boxShadow: '0 8px 20px rgba(21,29,69,0.10)' },
   count: { flex: 1, alignItems: 'center', gap: 2 },
   split: { borderLeftWidth: 1, borderLeftColor: C.line },
   cell: { width: '25%' },
