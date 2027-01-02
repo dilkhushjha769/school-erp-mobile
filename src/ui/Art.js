@@ -5,9 +5,9 @@ import { C } from './theme';
 const art = {
   docs: (
     <G>
-      <Rect x="42" y="20" width="52" height="68" rx="8" fill="#C5CAE8" transform="rotate(-10 68 54)" />
+      <Rect x="42" y="20" width="52" height="68" rx="8" fill="#BFD8D2" transform="rotate(-10 68 54)" />
       <Rect x="58" y="14" width="54" height="72" rx="8" fill="#fff" />
-      <Path d="M68 32h34M68 44h34M68 56h20" stroke="#C5CAE8" strokeWidth="5" strokeLinecap="round" />
+      <Path d="M68 32h34M68 44h34M68 56h20" stroke="#BFD8D2" strokeWidth="5" strokeLinecap="round" />
       <Circle cx="110" cy="72" r="18" fill={C.bus} />
       <Path d="M110 81V64M102 71l8-8 8 8" stroke={C.ink} strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
     </G>

@@ -132,7 +132,7 @@ export default function Finance() {
             <>
               <Card style={s.hero}>
                 <View style={{ flex: 1, gap: 4 }}>
-                  <T s={12} c="#C5CAE8">{ready.income >= spent ? 'Saved this month' : 'Short this month'}</T>
+                  <T s={12} c="#BFD8D2">{ready.income >= spent ? 'Saved this month' : 'Short this month'}</T>
                   <Amount value={Math.abs(ready.income - spent)} s={30} w="b" c="#fff" />
                 </View>
                 <Wallet width={104} />

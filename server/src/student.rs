@@ -36,6 +36,11 @@ pub async fn state(State(app): State<App>, user: User) -> Result<Json<Value>> {
             where student_id = $1 and on_date > current_date - 400").bind(user.id).fetch_one(&app.db),
     );
     let mut body = body?;
+    // Separate, so the rest still loads before migration 0020.
+    match crate::office::student_week(&app, &user.cls).await {
+        Ok(week) => body["timetable"] = week,
+        Err(e) => tracing::warn!("timetable unavailable (run 0020_academics.sql?): {e}"),
+    }
     if let Some((path, url)) = photo? {
         body["profile"]["photo"] = json!(url);
         body["profile"]["photo_key"] = json!(path);

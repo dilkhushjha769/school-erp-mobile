@@ -294,6 +294,10 @@ pub async fn remove(State(app): State<App>, user: User, Path(id): Path<Uuid>) ->
     sqlx::query("update profiles set left_role = role::text, role = 'left' where id = $1").bind(id).execute(&mut *tx).await?;
     sqlx::query("delete from class_incharge where teacher_id = $1").bind(id).execute(&mut *tx).await?;
     sqlx::query("delete from class_teaching where teacher_id = $1").bind(id).execute(&mut *tx).await?;
+    sqlx::query("update class_timetable set teacher_id = null where teacher_id = $1").bind(id).execute(&mut *tx).await?;
+    sqlx::query("update class_subjects set teacher = '' where teacher = (select name from profiles where id = $1)
+            and not exists(select 1 from class_teaching t where t.cls = class_subjects.cls and t.subject = class_subjects.subject)")
+        .bind(id).execute(&mut *tx).await?;
     sqlx::query("delete from push_tokens where user_id = $1").bind(id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
@@ -355,7 +359,8 @@ pub async fn remove_class(State(app): State<App>, user: User, Query(c): Query<Cl
         .bind(&c.name).fetch_one(&app.db).await?;
     if used { return Err(ApiError::bad("Move its students to another class first")); }
     for sql in ["delete from class_incharge where cls = $1", "delete from class_teaching where cls = $1",
-        "delete from camera_schedule where cls = $1", "delete from classes where name = $1"] {
+        "delete from camera_schedule where cls = $1",
+        "delete from class_timetable where cls = $1", "delete from class_subjects where cls = $1", "delete from classes where name = $1"] {
         sqlx::query(sql).bind(&c.name).execute(&app.db).await?;
     }
     Ok(StatusCode::NO_CONTENT)

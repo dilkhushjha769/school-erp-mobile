@@ -1,81 +1,89 @@
-// Classes, how many study in each, and who is in charge.
-import { useCallback, useState } from 'react';
-import { Pressable, View } from 'react-native';
+// Class 1 to 12. Tap one to see its sections.
+import { useCallback } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { Screen, Card, T, Button, Chips, st } from '../../../ui/kit';
+import { Screen, Card, T, st } from '../../../ui/kit';
 import { C } from '../../../ui/theme';
-import { Loading, Soft, useLoad } from '../../../ui/teacher';
-import { Add, Field } from '../../../ui/adminKit';
-import { Scene } from '../../../ui/adminArt';
-import { ask } from '../../../ui/pick';
+import { Loading, useLoad } from '../../../ui/teacher';
+import { Appear } from '../../../ui/motion';
+import { Ionicons } from '@expo/vector-icons';
+import SchoolArt from '../../../ui/schoolArt';
+import StageArt from '../../../ui/stageArt';
 import { office } from '../../../adminData';
+import { GRADES, gradeOf, sectionOf } from '../../../academics';
 
-const COLORS = ['#3546D0', '#13875F', '#C23A78', '#B86E00', '#0E7C99', '#7A45C4'];
+// Primary, middle, secondary, senior secondary: the stages of an Indian school. [name, from, to, colour, tint]
+const STAGES = [['Primary', 1, 5, '#13875F', '#DFF4EC'], ['Middle', 6, 8, '#0F766E', '#E0F2EE'], ['Secondary', 9, 10, '#C23A78', '#FBE7F0'], ['Senior secondary', 11, 12, '#7A45C4', '#F0E8FB']];
 
 export default function Classes() {
-  const job = useCallback(async () => {
-    const [overview, teachers] = await Promise.all([office.overview(), office.people('teacher')]);
-    return { classes: overview.classes, teachers };
-  }, []);
-  const { data, error, load, run, busy } = useLoad(job);
-  const [open, setOpen] = useState(null);
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState('');
-
-  const add = async () => {
-    if (await run(() => office.addClass(name.trim()))) { setName(''); setAdding(false); }
-  };
-  const remove = async (cls) => {
-    if (await ask(`Remove ${cls}?`, 'Only an empty class can be removed.', 'Remove')) run(() => office.removeClass(cls));
-  };
+  const job = useCallback(() => office.overview(), []);
+  const { data, error, load } = useLoad(job);
+  const classes = data?.classes ?? [];
+  const others = classes.filter((c) => !GRADES.includes(gradeOf(c.cls)));
+  const total = classes.reduce((n, c) => n + c.students, 0);
 
   return (
-    <Screen title="Classes" right={<Add label="Add class" onPress={() => setAdding(!adding)} />}>
-      {adding && (
-        <Card style={{ gap: 10, backgroundColor: C.soft }}>
-          <Field label="Class name" placeholder="Class 6 A" value={name} onChangeText={setName} autoFocus maxLength={30} onSubmitEditing={() => name.trim() && add()} />
-          <Button title="Add" disabled={!name.trim() || busy} onPress={add} />
+    <Screen title="Classes">
+      <Loading data={data} error={error} onRetry={load} />
+      {data && (
+        <Card style={[st.row, { backgroundColor: C.ink }]}>
+          <View style={{ flex: 1 }}>
+            <T s={34} w="b" c="#fff">{total}</T>
+            <T s={12} c="#BFD8D2">{`students · ${classes.length} sections`}</T>
+          </View>
+          <SchoolArt name="school" width={130} />
         </Card>
       )}
-      <Loading data={data} error={error} onRetry={load} />
-      {data?.classes.map((c, i) => {
-        const on = open === c.cls;
-        const color = COLORS[i % COLORS.length];
-        const byName = data.teachers.map((t) => t.name);
-        // Two teachers may share a name, so the ID is added when needed.
-        const label = (t) => (byName.filter((n) => n === t.name).length > 1 ? `${t.name} · ${t.emp_id}` : t.name);
-        const current = data.teachers.find((t) => t.id === c.teacher_id);
-        return (
-          <Card key={c.cls} style={{ gap: 12 }}>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} style={st.row} onPress={() => setOpen(on ? null : c.cls)}>
-              <View style={{ width: 52, height: 52, borderRadius: 18, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
-                <T s={18} w="b" c="#fff">{c.students}</T>
-              </View>
-              <View style={{ flex: 1 }}>
-                <T w="b" s={16}>{c.cls}</T>
-                <T s={12} c={c.teacher ? C.mute : C.warn} numberOfLines={1}>{c.teacher ?? 'No class teacher'}</T>
-              </View>
-              <Ionicons name={on ? 'chevron-up' : 'chevron-down'} size={18} color={C.mute} />
-            </Pressable>
-            {on && (
-              <>
-                <T s={12} c={C.mute}>Class teacher</T>
-                {data.teachers.length
-                  ? <Chips items={['None', ...data.teachers.map(label)]} value={current ? label(current) : 'None'}
-                      onChange={(v) => run(() => office.setTeacher(c.cls, data.teachers.find((t) => label(t) === v)?.id ?? null))} />
-                  : <Soft title="Add a teacher" onPress={() => router.push({ pathname: '/admin/person', params: { kind: 'teacher' } })} />}
-                <View style={st.row}>
-                  <Soft title="Students" onPress={() => router.push({ pathname: '/admin/students', params: { cls: c.cls } })} style={{ flex: 1 }} />
-                  <Soft title="Add student" onPress={() => router.push({ pathname: '/admin/person', params: { kind: 'student', cls: c.cls } })} style={{ flex: 1 }} />
-                  {!c.students && <Soft title="Remove" color={C.bad} onPress={() => remove(c.cls)} />}
-                </View>
-              </>
-            )}
-          </Card>
-        );
-      })}
-      {data && !data.classes.length && <View style={{ alignItems: 'center', gap: 8 }}><Scene name="students" width={190} /><T c={C.mute}>Tap + to add a class</T></View>}
+      {data && STAGES.map(([stage, from, to, color, tint], n) => (
+        <Appear key={stage} delay={n * 50} style={{ gap: 10 }}>
+          <View style={st.row}>
+            <View style={{ width: 4, height: 16, borderRadius: 2, backgroundColor: color }} />
+            <T s={15} w="b" style={{ flex: 1 }}>{stage}</T>
+            <T s={12} c={C.mute}>{`Class ${from} – ${to}`}</T>
+          </View>
+          <View style={styles.grid}>
+            {GRADES.slice(from - 1, to).map((g) => {
+              const sections = classes.filter((c) => gradeOf(c.cls) === g);
+              const students = sections.reduce((sum, c) => sum + c.students, 0);
+              return (
+                <Pressable key={g} accessibilityRole="button" accessibilityLabel={`Class ${g}, ${students} students, ${sections.length} sections`}
+                  onPress={() => router.push({ pathname: '/admin/grade', params: { n: String(g) } })}
+                  style={({ pressed }) => [styles.tile, pressed && { transform: [{ scale: 0.96 }] }]}>
+                  <View style={[styles.cover, { backgroundColor: tint }]}><StageArt stage={n} /></View>
+                  <View style={{ padding: 12, gap: 8 }}>
+                    <T s={16} w="b">{`Class ${g}`}</T>
+                    <View style={styles.sections}>
+                      {sections.map((c) => (
+                        <View key={c.cls} style={[styles.section, { backgroundColor: tint }]}><T s={11} w="b" c={color}>{sectionOf(c.cls)}</T></View>
+                      ))}
+                      {!sections.length && <T s={11} c={C.warn}>No section</T>}
+                    </View>
+                    <View style={styles.count}>
+                      <Ionicons name="people" size={14} color={C.mute} />
+                      <T s={12} c={C.mute}>{`${students} students`}</T>
+                    </View>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Appear>
+      ))}
+      {others.map((c) => (
+        <Card key={c.cls} style={st.row} onPress={() => router.push({ pathname: '/admin/section', params: { cls: c.cls } })}>
+          <T w="b" style={{ flex: 1 }}>{c.cls}</T>
+          <T s={13} c={C.mute}>{`${c.students} students`}</T>
+        </Card>
+      ))}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+  tile: { width: '48.2%', backgroundColor: C.card, borderRadius: 22, overflow: 'hidden' },
+  cover: { height: 78, alignItems: 'center', justifyContent: 'center' },
+  sections: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, minHeight: 22 },
+  section: { minWidth: 22, height: 22, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  count: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+});

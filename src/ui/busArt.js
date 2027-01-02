@@ -32,7 +32,7 @@ const BusShape = () => (
     {[36, 108].map((x) => (
       <G key={x}>
         <Circle cx={x} cy="66" r="13" fill={C.ink} />
-        <Circle cx={x} cy="66" r="5" fill="#C5CAE8" />
+        <Circle cx={x} cy="66" r="5" fill="#BFD8D2" />
       </G>
     ))}
   </Svg>
@@ -44,9 +44,9 @@ const Skyline = ({ width }) => (
     {Array.from({ length: Math.ceil(width / TILE) }, (_, i) => (
       <G key={i} x={i * TILE}>
         <Rect x="8" y="30" width="26" height="40" rx="4" fill="#2A3566" />
-        <Rect x="40" y="44" width="22" height="26" rx="4" fill="#343E73" />
+        <Rect x="40" y="44" width="22" height="26" rx="4" fill="#2A4A45" />
         <Circle cx="86" cy="50" r="13" fill="#1F6B5C" />
-        <Rect x="83" y="56" width="6" height="14" fill="#343E73" />
+        <Rect x="83" y="56" width="6" height="14" fill="#2A4A45" />
         <Rect x="15" y="38" width="5" height="6" rx="1" fill={C.bus} />
       </G>
     ))}
@@ -62,7 +62,7 @@ export function Scene() {
   const glow = useLoop(1800, true);
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height: 150, overflow: 'hidden' }} aria-hidden>
-      <Animated.View style={{ position: 'absolute', right: 26, top: 14, width: 26, height: 26, borderRadius: 13, backgroundColor: '#FFE9A8',
+      <Animated.View style={{ position: 'absolute', right: 26, top: 14, width: 26, height: 26, borderRadius: 13, backgroundColor: '#FFD9C7',
         transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] }) }] }} />
       <Animated.View style={{ position: 'absolute', left: 0, bottom: 34, transform: [{ translateX: street.interpolate({ inputRange: [0, 1], outputRange: [0, -TILE] }) }] }}>
         <Skyline width={width + TILE * 2} />
@@ -82,10 +82,10 @@ export function Scene() {
 // One small drawing for each tile, on a 64 x 64 grid.
 const art = {
   map: <G><Path d="M8 16l14-6 20 8 14-6v36l-14 6-20-8-14 6z" fill="#DFF4EC" /><Path d="M22 10v36M42 18v36" stroke="#B7E3D2" strokeWidth="2" /><Path d="M32 40s-11-10-11-18a11 11 0 0 1 22 0c0 8-11 18-11 18z" fill="#D63F35" /><Circle cx="32" cy="22" r="4" fill="#fff" /></G>,
-  skip: <G><Rect x="10" y="12" width="44" height="42" rx="10" fill="#E9ECFC" /><Path d="M10 22a10 10 0 0 1 10-10h24a10 10 0 0 1 10 10v2H10z" fill={C.primary} /><Path d="M24 32l16 16M40 32L24 48" stroke="#D63F35" strokeWidth="5" strokeLinecap="round" /></G>,
+  skip: <G><Rect x="10" y="12" width="44" height="42" rx="10" fill="#E0F2EE" /><Path d="M10 22a10 10 0 0 1 10-10h24a10 10 0 0 1 10 10v2H10z" fill={C.primary} /><Path d="M24 32l16 16M40 32L24 48" stroke="#D63F35" strokeWidth="5" strokeLinecap="round" /></G>,
   pass: <G><Rect x="8" y="14" width="48" height="36" rx="8" fill={C.primary} /><Circle cx="22" cy="29" r="7" fill="#fff" /><Path d="M13 44c2-10 16-10 18 0z" fill="#fff" /><Path d="M36 26h14M36 34h10" stroke="#fff" strokeWidth="4" strokeLinecap="round" /><Circle cx="46" cy="44" r="5" fill={C.bus} /></G>,
   driver: <G><Circle cx="32" cy="28" r="14" fill="#F2C8A0" /><Path d="M17 24c0-20 30-20 30 0z" fill={C.ink} /><Rect x="15" y="22" width="34" height="5" rx="2" fill={C.bus} /><Path d="M10 58c2-22 42-22 44 0z" fill={C.primary} /><Circle cx="27" cy="31" r="2" fill={C.ink} /><Circle cx="37" cy="31" r="2" fill={C.ink} /></G>,
-  stops: <G><Path d="M18 12v40" stroke="#C5CAE8" strokeWidth="5" strokeLinecap="round" /><Circle cx="18" cy="14" r="7" fill="#13875F" /><Circle cx="18" cy="32" r="7" fill={C.bus} /><Circle cx="18" cy="50" r="7" fill="#C5CAE8" /><Path d="M32 14h22M32 32h18M32 50h14" stroke={C.ink} strokeWidth="4" strokeLinecap="round" /></G>,
+  stops: <G><Path d="M18 12v40" stroke="#BFD8D2" strokeWidth="5" strokeLinecap="round" /><Circle cx="18" cy="14" r="7" fill="#13875F" /><Circle cx="18" cy="32" r="7" fill={C.bus} /><Circle cx="18" cy="50" r="7" fill="#BFD8D2" /><Path d="M32 14h22M32 32h18M32 50h14" stroke={C.ink} strokeWidth="4" strokeLinecap="round" /></G>,
   change: <G><Circle cx="32" cy="32" r="26" fill="#F0E8FB" /><Path d="M18 26h26l-7-7M46 38H20l7 7" stroke="#7A45C4" strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round" /></G>,
   report: <G><Path d="M10 14h44v30H30L18 54V44h-8z" fill="#FFF0D6" /><Path d="M32 21v11" stroke="#B86E00" strokeWidth="6" strokeLinecap="round" /><Circle cx="32" cy="39" r="3.5" fill="#B86E00" /></G>,
   sos: <G><Circle cx="32" cy="32" r="26" fill="#FCE5E3" /><Path d="M32 10l18 7v14c0 12-8 19-18 23-10-4-18-11-18-23V17z" fill="#D63F35" /><Path d="M32 22v20M22 32h20" stroke="#fff" strokeWidth="5" strokeLinecap="round" /></G>,

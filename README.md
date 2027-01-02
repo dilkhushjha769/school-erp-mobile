@@ -30,6 +30,11 @@ Make the first admin by hand (add the user under Authentication, then `insert in
 - **Remove** blocks sign in and hides the person; records stay and they can be restored. **Delete for ever** is a second step.
 - Login IDs are stored in Supabase Auth as `id@login.school.invalid`.
 
+## Classes, timetable and import
+- Classes 1 to 12 start with section A; add more under **Classes**. In a section, set the students, the class in-charge, a teacher for each subject and the timetable. Students and teachers see their own week.
+- **School** holds the school's details and period timings, which the timetable editor uses.
+- **Import** reads Excel, CSV, a pasted list, a Google Sheet (shared as "anyone with the link") or a photo/PDF of a list (needs `GEMINI_API_KEY`). Columns: Name, DOB (DD/MM/YYYY), Class, Section, Roll, Parent, Phone, Email, Admission no. Each student added is mailed their login if email is set up.
+
 ## Finance (admin)
 A user with `role = 'finance'` sees only Finance. An `admin` opens **Finance** from the home screen. It covers fees, staff salaries, expenses and categories.
 Payments are recorded, not processed: the app shows the school's UPI code for fees and opens a UPI app for salaries, then the admin confirms the money moved.
@@ -47,7 +52,7 @@ The server enforces every rule. Library fines are recorded in the library and ar
 The app signs in with Supabase Auth and sends everything else to the Rust API in `server/`.
 
 1. Create a Supabase project (pick the region nearest your school).
-2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql`, `0003_classes.sql`, `0004_attendance.sql`, `0005_teaching.sql`, `0006_cameras.sql`, `0007_teacher_panel.sql`, `0008_homework_auto.sql`, `0009_finance.sql`, `0010_finance_role.sql` and `0011_bus.sql`, `0012_homework_files.sql`, `0013_report_cards.sql`, `0014_face_match.sql`, `0015_attendance_window.sql`, `0016_inventory.sql`, `0017_admin.sql`, `0017_library_role.sql`, then `0018_library.sql` and `0019_library_covers.sql`, in the SQL editor (run `0017_library_role.sql` by itself first).
+2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql`, `0003_classes.sql`, `0004_attendance.sql`, `0005_teaching.sql`, `0006_cameras.sql`, `0007_teacher_panel.sql`, `0008_homework_auto.sql`, `0009_finance.sql`, `0010_finance_role.sql` and `0011_bus.sql`, `0012_homework_files.sql`, `0013_report_cards.sql`, `0014_face_match.sql`, `0015_attendance_window.sql`, `0016_inventory.sql`, `0017_admin.sql`, `0017_library_role.sql`, then `0018_library.sql`, `0019_library_covers.sql` and `0020_academics.sql`, in the SQL editor (run `0017_library_role.sql` by itself first).
 3. Add a user under Authentication, then give it a school profile:
 
        insert into profiles (id, role, name, cls, roll, adm)

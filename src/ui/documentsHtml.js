@@ -1,20 +1,21 @@
 // The printable calendar and timetable. Built from the same data the screens show.
-import { events, timetable, SAMPLE_SCHEDULE } from '../data';
+import { events, SAMPLE_SCHEDULE } from '../data';
 import { SUBJECTS } from './theme';
 import { MONTHS, academicMonths, iso, monthCells, EVENT_LOOK } from './dates';
 
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const page = (title, sub, body, landscape) => `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
 <style>
   @page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 12mm; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  body { font-family: sans-serif; color: #151D45; margin: 0; padding: 0 1px; }
+  body { font-family: sans-serif; color: #12302C; margin: 0; padding: 0 1px; }
   h1 { font-size: 20px; margin: 0; } h2 { font-size: 14px; margin: 14px 0 6px; }
-  p { color: #6B7294; font-size: 11px; margin: 4px 0 12px; }
+  p { color: #647874; font-size: 11px; margin: 4px 0 12px; }
   table { width: 100%; border-collapse: collapse; }
-  th, td { border: 1px solid #E4E7F2; padding: 6px; font-size: 11px; text-align: left; }
-  th { background: #E9ECFC; }
+  th, td { border: 1px solid #E1E9E6; padding: 6px; font-size: 11px; text-align: left; }
+  th { background: #E0F2EE; }
   tr { break-inside: avoid; }
   .months { display: flex; flex-wrap: wrap; gap: 8px; }
   .month { width: 32%; break-inside: avoid; }
@@ -45,15 +46,16 @@ export function calendarHtml(date) {
     `<div class="months">${grids}</div><h2>Events and holidays</h2><table><tr><th>Date</th><th>Event</th><th>Type</th></tr>${list}</table>`);
 }
 
-export function timetableHtml(cls) {
-  const days = Object.keys(timetable);
+// `rows` are periods with `day` 1 (Monday) to 6.
+export function timetableHtml(cls, rows) {
+  const days = [...new Set(rows.map((p) => p.day))].sort();
   // One row per time slot, taken from every day, so shorter days leave blanks.
-  const slots = [...new Set(days.flatMap((d) => timetable[d].map((p) => `${p.start}-${p.end}`)))].sort();
-  const rows = slots.map((slot) => `<tr><th>${slot}</th>${days.map((d) => {
-    const p = timetable[d].find((x) => `${x.start}-${x.end}` === slot);
+  const slots = [...new Set(rows.map((p) => `${p.start}-${p.end}`))].sort();
+  const body = slots.map((slot) => `<tr><th>${slot}</th>${days.map((d) => {
+    const p = rows.find((x) => x.day === d && `${x.start}-${x.end}` === slot);
     if (!p) return '<td>-</td>';
     const s = SUBJECTS[p.subject];
-    return `<td style="background:${s.tint}"><b style="color:${s.color}">${esc(s.name)}</b><br>${esc(/^\d/.test(p.room) ? `Room ${p.room}` : p.room)}</td>`;
+    return `<td style="background:${s.tint}"><b style="color:${s.color}">${esc(s.name)}</b><br>${esc([p.teacher, /^\d/.test(p.room) ? `Room ${p.room}` : p.room].filter(Boolean).join(', '))}</td>`;
   }).join('')}</tr>`).join('');
-  return page('Class timetable', cls, `<table><tr><th>Time</th>${days.map((d) => `<th>${d}</th>`).join('')}</tr>${rows}</table>`, true);
+  return page('Class timetable', cls, `<table><tr><th>Time</th>${days.map((d) => `<th>${DAY_NAMES[d - 1]}</th>`).join('')}</tr>${body}</table>`, true);
 }

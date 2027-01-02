@@ -124,7 +124,7 @@ pub async fn announcements(State(app): State<App>, user: User) -> Result<Json<Va
     Ok(Json(body))
 }
 
-const SUBJECTS: [&str; 6] = ["math", "sci", "eng", "sst", "comp", "pun"];
+use crate::office::SUBJECTS;
 
 /// The class a request is about. A teacher with one class may leave it out.
 async fn target_class(app: &App, user: &User, cls: Option<String>) -> Result<String> {
@@ -380,7 +380,11 @@ pub async fn timetable(State(app): State<App>, user: User) -> Result<Json<Value>
     user.allow(&STAFF)?;
     let sql = r#"select coalesce(json_agg(t), '[]') from (
         select day, to_char(starts, 'HH24:MI') as start, to_char(ends, 'HH24:MI') as "end", subject, cls, room
-        from teacher_timetable where teacher_id = $1 order by day, starts) t"#;
+        from (select day, starts, ends, subject, cls, room from class_timetable where teacher_id = $1
+          -- Periods entered by hand before class timetables, and breaks, where nothing newer covers that time.
+          union all select o.day, o.starts, o.ends, o.subject, o.cls, o.room from teacher_timetable o where o.teacher_id = $1
+            and not exists(select 1 from class_timetable n where n.teacher_id = $1 and n.day = o.day and n.starts < o.ends and o.starts < n.ends)) w
+        order by day, starts) t"#;
     let body: Value = sqlx::query_scalar(sql).bind(user.id).fetch_one(&app.db).await?;
     Ok(Json(body))
 }

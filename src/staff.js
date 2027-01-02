@@ -4,6 +4,7 @@ import * as data from './data';
 import { dayIso } from './ui/dates';
 import { financeDemo } from './ui/financeDemo';
 import { demoSalary, demoTimetable } from './ui/teacherSchedule';
+import { demoTeacherWeek } from './academics';
 
 export const today = () => (live ? new Date() : new Date(data.NOW.year, 11, data.NOW.date));
 
@@ -65,7 +66,7 @@ const classOfQuiz = (id) => Object.keys(work).find((cls) => work[cls].quizzes.so
 const sent = []; // announcements made in the demo
 const demo = {
   ...financeDemo,
-  timetable: async () => demoTimetable,
+  timetable: async () => demoTeacherWeek(demoTimetable),
   salary: async () => demoSalary,
   upi: async () => ({ upi_id: demoUpi }),
   saveUpi: async (id) => { demoUpi = id; },

@@ -41,6 +41,7 @@ export default function PeopleList({ kind }) {
   return (
     <Screen title={title} right={<Add label={`Add ${kind}`} onPress={() => router.push({ pathname: '/admin/person', params: { kind, cls: classes.includes(filter) ? filter : '' } })} />}>
       <Search value={find} onChange={setFind} />
+      {student && <Soft title="Import many students" onPress={() => router.push('/admin/import')} />}
       {(classes.length > 0 || data?.gone.length > 0) && (
         <Chips items={['All', ...classes, ...(data?.gone.length ? ['Removed'] : [])]} value={filter} onChange={(v) => { setChosen(v); setShown(STEP); }} />
       )}

@@ -36,15 +36,15 @@ export function Classroom() {
   return (
     <View aria-hidden style={{ width: 150, height: 112 }}>
       <Svg width={150} height={112} viewBox="0 0 150 112">
-        <Path d="M75 0v12" stroke="#7C8AF0" strokeWidth="3" />
+        <Path d="M75 0v12" stroke="#5FB3A8" strokeWidth="3" />
         <Rect x="14" y="36" width="78" height="42" rx="7" fill="#2F7D68" />
         <Path d="M24 50h36M24 61h22" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
         <Rect x="20" y="88" width="66" height="7" rx="3" fill={C.bus} />
         <Path d="M27 95v14M79 95v14" stroke={C.bus} strokeWidth="4" strokeLinecap="round" />
-        <Rect x="111" y="66" width="28" height="42" rx="6" fill="#E9ECFC" />
+        <Rect x="111" y="66" width="28" height="42" rx="6" fill="#E0F2EE" />
         <Path d="M115 66l3-24h14l3 24z" fill="#6DB7F2" />
-        <Rect x="119" y="78" width="12" height="7" rx="2" fill="#3546D0" />
-        <Path d="M6 109h138" stroke="#343E73" strokeWidth="3" strokeLinecap="round" />
+        <Rect x="119" y="78" width="12" height="7" rx="2" fill="#0F766E" />
+        <Path d="M6 109h138" stroke="#2A4A45" strokeWidth="3" strokeLinecap="round" />
       </Svg>
       <View style={{ position: 'absolute', left: 55, top: -4 }}><Fan size={40} /></View>
     </View>

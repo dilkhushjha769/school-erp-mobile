@@ -8,6 +8,7 @@ mod files;
 mod finance;
 mod inventory;
 mod library;
+mod office;
 mod push;
 mod report;
 mod staff;
@@ -99,6 +100,13 @@ async fn main() {
         .route("/admin/people/{id}/send-login", post(admin::resend))
         .route("/admin/classes", post(admin::add_class).delete(admin::remove_class))
         .route("/admin/classes/teacher", axum::routing::put(admin::set_class_teacher))
+        .route("/school", get(office::school))
+        .route("/admin/school", axum::routing::put(office::save_school))
+        .route("/admin/class", get(office::class))
+        .route("/admin/class/subject", axum::routing::put(office::set_subject_teacher))
+        .route("/admin/class/students", post(office::move_students))
+        .route("/admin/timetable", axum::routing::put(office::save_timetable))
+        .route("/admin/import/read", post(office::read_import))
         .route("/admin/routes", get(admin::routes).post(admin::save_route))
         .route("/admin/routes/{id}", delete(admin::remove_route))
         .route("/staff/classes", get(attendance::classes))

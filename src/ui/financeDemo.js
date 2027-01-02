@@ -11,7 +11,7 @@ let staffList = [
   { id: 's3', name: 'Simran Kaur', salary: 39000, upi_id: 'simran@okbank' },
 ];
 let categories = [
-  ['c1', 'Electricity', 'flash', '#B86E00'], ['c2', 'Transport', 'bus', '#3546D0'],
+  ['c1', 'Electricity', 'flash', '#B86E00'], ['c2', 'Transport', 'bus', '#0F766E'],
   ['c3', 'Supplies', 'pencil', '#0E7C99'], ['c4', 'Repairs', 'construct', '#C23A78'],
 ].map(([id, name, icon, color]) => ({ id, name, icon, color }));
 let school = { name: 'School', upi_id: 'school@okbank' };

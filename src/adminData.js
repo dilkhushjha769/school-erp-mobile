@@ -1,6 +1,7 @@
 // Office data. Live: the school server. Demo: sample people kept in memory until the app restarts.
 import { api, live } from './api';
 import * as data from './data';
+import { demoAcademics } from './academics';
 
 const password = (dob) => dob.split('-').reverse().join('');
 let n = 0;
@@ -18,7 +19,7 @@ let teachers = [
   person('teacher', { name: 'Rohit Bansal', emp_id: 'TCH-102', dob: '1987-01-22' }),
 ];
 let left = [];
-let classes = ['Class 7 A', 'Class 8 B'];
+let classes = [...Array.from({ length: 12 }, (_, i) => `Class ${i + 1} A`), 'Class 8 B'];
 let routes = [{ id: 'r7', name: 'Route 7', bus_no: 'PB 10 AB 1234', driver: 'Harpreet Singh', driver_phone: '98765 00000', pickup: '07:15', stops: 'Model Town, Civil Lines' }];
 
 const everyone = () => [...students, ...teachers, ...left];
@@ -27,7 +28,13 @@ const drop = (id) => { students = students.filter((p) => p.id !== id); teachers 
 const login = (p) => ({ id: p.id, login: p.adm || p.emp_id, password: password(p.dob), sent: [], problem: 'Demo: no email is sent' });
 const byClass = (cls) => teachers.find((t) => t.incharge.includes(cls));
 
+const academics = demoAcademics({
+  teachers: () => teachers,
+  move: (cls, ids) => { students = students.map((s) => (ids.includes(s.id) && s.cls !== cls ? { ...s, cls, roll: '' } : s)); },
+});
+
 const demo = {
+  ...academics,
   overview: async () => ({
     students: students.length, teachers: teachers.length, present: students.length - 2, marked: students.length,
     complaints: 1, leaves: 1, cameras: 1, routes: routes.length,
@@ -40,6 +47,7 @@ const demo = {
     const next = Math.max(100, ...[...list, ...left].map((x) => Number(x[key].replace(/\D/g, '')) || 0)) + 1;
     const made = person(kind, { ...p, [key]: p[key] || `${kind === 'student' ? 'ADM' : 'TCH'}-${next}`, incharge: kind === 'teacher' && p.cls ? [p.cls] : [], cls: kind === 'student' ? p.cls : '' });
     if (everyone().some((x) => (x.adm || x.emp_id).toLowerCase() === made[key].toLowerCase())) throw new Error('This login ID is already used');
+    if (made.cls && !classes.includes(made.cls)) classes = [...classes, made.cls];
     if (kind === 'student') students = [...students, made];
     else teachers = [...teachers, made];
     return login(made);
@@ -73,6 +81,7 @@ export const office = live
   ? {
     overview: api.adminOverview, people: api.adminPeople, add: api.addPerson, update: api.updatePerson, remove: api.removePerson,
     restore: api.restorePerson, erase: api.erasePerson, sendLogin: api.sendLogin, addClass: api.addClass, removeClass: api.removeClass,
-    setTeacher: api.setClassTeacher, routes: api.busRoutes, saveRoute: api.saveRoute, removeRoute: api.removeRoute,
+    setTeacher: api.setClassTeacher, school: api.school, saveSchool: api.saveSchoolProfile, classDetail: api.adminClass,
+    setSubject: api.setSubjectTeacher, moveStudents: api.moveStudents, saveTimetable: api.saveTimetable, readImport: api.readImport, routes: api.busRoutes, saveRoute: api.saveRoute, removeRoute: api.removeRoute,
   }
   : demo;

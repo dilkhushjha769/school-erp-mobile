@@ -165,7 +165,7 @@ export default function Inventory() {
           <Card style={s.hero}>
             <View style={[st.row, { justifyContent: 'space-between' }]}>
               <View>
-                <T s={12} c="#C5CAE8">Items in school</T>
+                <T s={12} c="#BFD8D2">Items in school</T>
                 <Count value={sum.total} s={40} w="b" c="#fff" />
               </View>
               <Classroom />
@@ -175,7 +175,7 @@ export default function Inventory() {
                 <Pressable key={label} accessibilityRole="button" onPress={() => setTab(to)} style={s.heroStat}>
                   <Ionicons name={icon} size={18} color={C.bus} />
                   <Count value={value} s={20} w="b" c="#fff" />
-                  <T s={11} c="#C5CAE8">{label}</T>
+                  <T s={11} c="#BFD8D2">{label}</T>
                 </Pressable>
               ))}
             </View>

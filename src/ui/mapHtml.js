@@ -10,7 +10,7 @@ export const mapHtml = (stops) => `<!doctype html>
   html,body,#map{margin:0;height:100%;font-family:sans-serif}
   .bus{width:36px;height:36px;border-radius:50%;background:${C.bus};border:3px solid ${C.ink};font-size:20px;display:flex;align-items:center;justify-content:center}
   .stop{width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid ${C.primary}}
-  #note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:${C.mute};background:#E8ECF6}
+  #note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:${C.mute};background:#E6EEEB}
 </style></head>
 <body><div id="map"></div><div id="note">Loading map</div>
 <script src="${LIB}.js"></script>

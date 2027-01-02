@@ -7,7 +7,7 @@ const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const table = (head, rows) => `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`;
 
 export async function sharePdf({ rooms, items, tasks }, sum) {
-  const html = `<style>body{font-family:sans-serif;color:#151D45}table{width:100%;border-collapse:collapse;margin-bottom:24px}th,td{border:1px solid #E4E7F2;padding:6px;text-align:left;font-size:12px}</style>
+  const html = `<style>body{font-family:sans-serif;color:#12302C}table{width:100%;border-collapse:collapse;margin-bottom:24px}th,td{border:1px solid #E1E9E6;padding:6px;text-align:left;font-size:12px}</style>
     <h2>School inventory</h2><h3>All items</h3>
     ${table(['Item', 'Total', 'Damaged', 'Short'], items.map((i) => [i.name, sum.items[i.id].total, sum.items[i.id].damaged, sum.items[i.id].short]))}
     <h3>Room by room</h3>

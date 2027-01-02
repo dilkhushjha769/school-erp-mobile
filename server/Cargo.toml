@@ -5,6 +5,7 @@ edition = "2021"
 
 [dependencies]
 base64 = "0.22"
+calamine = { version = "0.30", features = ["dates"] }
 hmac = "0.12"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 sha1 = "0.10"

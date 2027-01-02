@@ -3,7 +3,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Screen, Card, T, Section, Badge, st } from '../../ui/kit';
 import { C } from '../../ui/theme';
-import { NOW, timetable } from '../../data';
+import { NOW } from '../../data';
+import { useMyTimetable } from '../../academics';
+import { clock } from '../../ui/teacherSchedule';
+import { live } from '../../api';
 import Avatar from '../../ui/Avatar';
 import ClassBanner from '../../ui/ClassBanner';
 import StudentIcon from '../../ui/studentArt';
@@ -21,8 +24,9 @@ const links = [
 export default function Home() {
   const { assignments, notices, attendance, profile: student } = useStore();
   const unread = notices.filter((n) => !n.read).length;
-  const today = timetable[NOW.day];
-  const now = today.find((p) => NOW.minutes >= mins(p.start) && NOW.minutes < mins(p.end));
+  const time = clock();
+  const today = useMyTimetable().filter((p) => p.day === time.day);
+  const now = today.find((p) => time.minutes >= mins(p.start) && time.minutes < mins(p.end));
   const next = today[today.indexOf(now) + 1];
   const days = Object.values(attendance);
   const percent = days.length ? Math.round((days.filter((d) => d !== 'A').length / days.length) * 100) : null;
@@ -32,7 +36,7 @@ export default function Home() {
     <Screen>
       <View style={st.row}>
         <View style={{ flex: 1 }}>
-          <T s={13} c={C.mute}>{`${NOW.day}, ${NOW.date} ${NOW.month}`}</T>
+          <T s={13} c={C.mute}>{live ? new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) : `${NOW.day}, ${NOW.date} ${NOW.month}`}</T>
           <T s={24} w="b">Hi, {student.name.split(' ')[0]}</T>
         </View>
         <Pressable accessibilityLabel={`Notifications, ${unread} new`} onPress={() => router.push('/notifications')} style={[s.avatar, { backgroundColor: C.card }]}>
@@ -55,7 +59,7 @@ export default function Home() {
         </Card>
       )}
 
-      {now && <ClassBanner now={now} next={next} day={today} minutes={NOW.minutes} mins={mins} onPress={() => router.push('/timetable')} />}
+      {now && <ClassBanner now={now} next={next} day={today} minutes={time.minutes} mins={mins} onPress={() => router.push('/timetable')} />}
 
       <Card style={[st.row, { backgroundColor: C.bus }]} onPress={() => router.push('/bus')}>
         <Ionicons name="bus" size={28} color={C.ink} />

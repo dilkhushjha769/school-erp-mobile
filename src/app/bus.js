@@ -63,7 +63,7 @@ export default function Bus() {
       <Card style={s.hero}>
         <View style={[st.row, { padding: 16, paddingBottom: 0 }]}>
           <View style={{ flex: 1 }}>
-            <T s={12} c="#C5CAE8">{`${route} · Next`}</T>
+            <T s={12} c="#BFD8D2">{`${route} · Next`}</T>
             <T s={22} w="b" c="#fff" numberOfLines={1}>{next.name}</T>
           </View>
           <View style={s.pill}><T s={13} w="b">{next.time}</T></View>
@@ -123,7 +123,7 @@ export default function Bus() {
         <Sheet title="Bus pass" onClose={close}>
           <View style={s.pass}>
             <T s={20} w="b" c="#fff">{profile?.name}</T>
-            <T s={13} c="#C5CAE8">{[profile?.cls, profile?.roll && `Roll ${profile.roll}`, route].filter(Boolean).join(' · ')}</T>
+            <T s={13} c="#BFD8D2">{[profile?.cls, profile?.roll && `Roll ${profile.roll}`, route].filter(Boolean).join(' · ')}</T>
             <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 8 }}>
               <Qr text={`BUS|${profile?.adm || profile?.name}|${route}`} size={150} label="Bus pass code" />
             </View>

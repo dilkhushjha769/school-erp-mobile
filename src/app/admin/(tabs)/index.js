@@ -12,24 +12,29 @@ import Avatar from '../../../ui/Avatar';
 import AdminIcon from '../../../ui/adminIcons';
 import Ring from '../../../ui/Ring';
 import { office } from '../../../adminData';
+import { GRADES, gradeOf } from '../../../academics';
 import { useStore } from '../../../store';
 
-const COLORS = ['#3546D0', '#13875F', '#C23A78', '#B86E00', '#0E7C99', '#7A45C4'];
+const COLORS = ['#0F766E', '#13875F', '#C23A78', '#B86E00', '#0E7C99', '#7A45C4'];
 
 export default function AdminHome() {
   const { profile } = useStore();
   const job = useCallback(() => office.overview(), []);
   const { data, error, load } = useLoad(job);
   const width = Math.min(useWindowDimensions().width, 640) - 40;
-  const most = Math.max(1, ...(data?.classes.map((c) => c.students) ?? []));
+  // Strength of each class, all its sections together. Empty classes are left out.
+  const strength = GRADES.map((g) => [g, (data?.classes ?? []).filter((c) => gradeOf(c.cls) === g).reduce((n, c) => n + c.students, 0)]).filter(([, n]) => n);
+  const most = Math.max(1, ...strength.map(([, n]) => n));
   const name = profile?.name || 'Admin';
 
   const stats = data ? [
     ['Students', data.students, 'students', '/admin/students'],
     ['Teachers', data.teachers, 'teachers', '/admin/teachers'],
-    ['Classes', data.classes.length, 'classes', '/admin/classes'],
+    ['Sections', data.classes.length, 'classes', '/admin/classes'],
   ] : [];
   const controls = data ? [
+    ['School', 'school', '/admin/school'],
+    ['Import', 'import', '/admin/import'],
     ['Finance', 'finance', '/teacher/finance'],
     ['Cameras', 'cameras', '/teacher/cameras'],
     ['Bus', 'bus', '/admin/bus'],
@@ -98,18 +103,18 @@ export default function AdminHome() {
         ))}
       </View>
 
-      {data?.classes.length > 0 && (
+      {strength.length > 0 && (
         <>
           <Section title="Class strength" action="Manage" onAction={() => router.push('/admin/classes')} />
           <Card style={{ gap: 12 }}>
-            {data.classes.map((c, i) => (
-              <Pressable key={c.cls} accessibilityRole="button" accessibilityLabel={`${c.cls}, ${c.students} students`} style={{ gap: 6 }}
-                onPress={() => router.push({ pathname: '/admin/students', params: { cls: c.cls } })}>
+            {strength.map(([g, n], i) => (
+              <Pressable key={g} accessibilityRole="button" accessibilityLabel={`Class ${g}, ${n} students`} style={{ gap: 6 }}
+                onPress={() => router.push({ pathname: '/admin/grade', params: { n: String(g) } })}>
                 <View style={st.row}>
-                  <T s={13} w="m" style={{ flex: 1 }}>{c.cls}</T>
-                  <T s={13} w="b">{c.students}</T>
+                  <T s={13} w="m" style={{ flex: 1 }}>{`Class ${g}`}</T>
+                  <T s={13} w="b">{n}</T>
                 </View>
-                <Bar part={c.students / most} color={COLORS[i % COLORS.length]} />
+                <Bar part={n / most} color={COLORS[i % COLORS.length]} />
               </Pressable>
             ))}
           </Card>
@@ -121,11 +126,11 @@ export default function AdminHome() {
 
 const s = StyleSheet.create({
   hero: { backgroundColor: C.ink, borderRadius: 24, overflow: 'hidden', paddingBottom: 36 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
-  counts: { flexDirection: 'row', backgroundColor: C.card, borderRadius: 22, paddingVertical: 14, marginTop: -34, marginHorizontal: 12, boxShadow: '0 8px 20px rgba(21,29,69,0.10)' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 },
+  counts: { flexDirection: 'row', backgroundColor: C.card, borderRadius: 22, paddingVertical: 14, marginTop: -34, marginHorizontal: 12, boxShadow: '0 8px 20px rgba(18,48,44,0.10)' },
   count: { flex: 1, alignItems: 'center', gap: 2 },
   split: { borderLeftWidth: 1, borderLeftColor: C.line },
-  cell: { width: '24%' },
+  cell: { width: '25%' },
   tile: { alignItems: 'center', gap: 6 },
   icon: { width: 66, height: 66, borderRadius: 22, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -4, right: 6, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 4, backgroundColor: C.bad, borderWidth: 2, borderColor: C.bg, alignItems: 'center', justifyContent: 'center' },

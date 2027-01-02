@@ -99,7 +99,7 @@ export default function TeacherHome() {
           <View style={{ flex: 1, gap: 4 }}>
             <View style={s.pill}><T s={11} w="b">{current ? `Now · ${toMins(current.end) - minutes}m left` : hero ? `Next · ${hero.start}` : lessons.length ? 'All done' : 'Free day'}</T></View>
             <T s={24} w="b" c="#fff">{hero ? name(hero) : lessons.length ? 'Nice work today' : 'No classes'}</T>
-            {hero && <T s={13} c="#C5CAE8">{[hero.cls, hero.room].filter(Boolean).join(' · ')}</T>}
+            {hero && <T s={13} c="#BFD8D2">{[hero.cls, hero.room].filter(Boolean).join(' · ')}</T>}
           </View>
           <Board done={!hero} />
         </View>
@@ -269,7 +269,7 @@ const s = StyleSheet.create({
   count: { position: 'absolute', top: 4, right: 4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: C.bad, alignItems: 'center', justifyContent: 'center' },
   hero: { backgroundColor: C.ink, gap: 12, padding: 18 },
   pill: { alignSelf: 'flex-start', backgroundColor: C.bus, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 },
-  track: { height: 6, borderRadius: 3, backgroundColor: '#343E73', overflow: 'hidden' },
+  track: { height: 6, borderRadius: 3, backgroundColor: '#2A4A45', overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3, backgroundColor: C.bus },
   period: { width: 92, borderRadius: 20, padding: 12, gap: 4 },
   decide: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
