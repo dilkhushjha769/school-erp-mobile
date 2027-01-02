@@ -50,7 +50,7 @@ function Books({ categories, stamp, open }) {
         {data?.rows.map((b, i) => (
           <Bounce key={b.id} label={b.title} delay={Math.min(i, 9) * 40} style={s.coverCell} onPress={() => open({ type: 'detail', book: b })}>
             <View style={s.coverCard}>
-              <Cover title={b.title} width={64} />
+              <Cover title={b.title} url={b.cover_url} width={64} />
               <T s={12} w="m" numberOfLines={2} style={{ textAlign: 'center', minHeight: 34 }}>{b.title}</T>
               <Dots free={b.free} total={b.copies} />
             </View>
@@ -226,7 +226,7 @@ export default function Library() {
           {ready.length + waiting.length > 0 && <Section title="Reservations" />}
           {[...ready, ...waiting].map((h) => (
             <Card key={h.id} style={[st.row, { padding: 12 }]}>
-              <Cover title={h.title} width={42} />
+              <Cover title={h.title} url={h.cover_url} width={42} />
               <View style={{ flex: 1, gap: 4 }}>
                 <T s={14} w="m" numberOfLines={1}>{h.title}</T>
                 <T s={12} c={C.mute} numberOfLines={1}>{h.name}</T>
@@ -246,7 +246,7 @@ export default function Library() {
                 {data.popular.map((p, i) => (
                   <Bounce key={p.title} delay={i * 60} style={{ width: 82 }}>
                     <View style={{ alignItems: 'center', gap: 6 }}>
-                      <Cover title={p.title} width={70} />
+                      <Cover title={p.title} url={p.cover_url} width={70} />
                       <T s={11} numberOfLines={2} style={{ textAlign: 'center' }}>{p.title}</T>
                     </View>
                   </Bounce>
@@ -287,7 +287,8 @@ export default function Library() {
                 <Tag text={x.status} color={x.status === 'rejected' ? C.bad : x.status === 'new' ? C.warn : C.good} />
               </View>
               {(x.status === 'new' || x.status === 'approved') && (
-                <View style={{ flexDirection: 'row', gap: 8 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  <Small title="Add to library" onPress={() => setSheet({ type: 'book', wish: x })} />
                   {x.status === 'new' && <Small title="Approve" color={C.good} onPress={() => act(() => library.answer(x.id, 'approved'))} />}
                   <Small title="Bought" onPress={() => act(() => library.answer(x.id, 'bought'))} />
                   <Small title="Reject" color={C.bad} onPress={() => act(() => library.answer(x.id, 'rejected'))} />
@@ -326,7 +327,7 @@ export default function Library() {
         </>
       )}
 
-      {sheet?.type === 'book' && <BookSheet {...props} book={sheet.book} categories={data?.categories ?? []} />}
+      {sheet?.type === 'book' && <BookSheet {...props} book={sheet.book} wish={sheet.wish} categories={data?.categories ?? []} />}
       {sheet?.type === 'import' && <ImportSheet {...props} />}
       {sheet?.type === 'issue' && <IssueSheet {...props} member={sheet.member} book={sheet.book} />}
       {sheet?.type === 'detail' && <BookDetail {...props} book={sheet.book} />}

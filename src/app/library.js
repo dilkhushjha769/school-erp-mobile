@@ -12,6 +12,7 @@ import { Appear } from '../ui/motion';
 import { dayIso } from '../ui/dates';
 import { today } from '../staff';
 import { library } from '../ui/libraryData';
+import BookSuggest from '../ui/BookSuggest';
 import { ask, say } from '../ui/pick';
 import { useStore } from '../store';
 import { C } from '../ui/theme';
@@ -27,6 +28,7 @@ export default function StudentLibrary() {
   const [wish, setWish] = useState('');
   const [author, setAuthor] = useState('');
   const [picked, setPicked] = useState(null); // the book whose card is open
+  const [searching, setSearching] = useState(false); // suggestions for the book being asked for
   const settled = useSettled(q);
   const job = useCallback(() => (role === 'student'
     ? library.mine({ q: settled, category: category === 'All' ? '' : category, page })
@@ -90,7 +92,7 @@ export default function StudentLibrary() {
           {data.holds.length > 0 && <Section title="Reserved" />}
           {data.holds.map((h) => (
             <Card key={h.id} style={[st.row, { padding: 12 }]}>
-              <Cover title={h.title} width={42} />
+              <Cover title={h.title} url={h.cover_url} width={42} />
               <View style={{ flex: 1, gap: 4 }}>
                 <T s={14} w="m" numberOfLines={1}>{h.title}</T>
                 <View style={{ alignSelf: 'flex-start' }}>
@@ -116,7 +118,7 @@ export default function StudentLibrary() {
             {data.books.rows.map((b, i) => (
               <Bounce key={b.id} label={b.title} delay={Math.min(i, 9) * 40} style={x.cell} onPress={() => setPicked(b)}>
                 <View style={x.book}>
-                  <Cover title={b.title} width={64} />
+                  <Cover title={b.title} url={b.cover_url} width={64} />
                   <T s={12} w="m" numberOfLines={2} style={{ textAlign: 'center', minHeight: 34 }}>{b.title}</T>
                   <Dots free={b.free} total={b.copies} />
                 </View>
@@ -160,7 +162,8 @@ export default function StudentLibrary() {
           <Card style={st.row}><LibIcon name="history" /><T s={13} style={{ flex: 1 }}>{data.settings.hours}</T></Card>
           <Card style={st.row}><LibIcon name="rules" /><T s={13} style={{ flex: 1 }}>{data.settings.rules}</T></Card>
           <Section title="Ask for a new book" />
-          <Field label="Book name" value={wish} onChangeText={setWish} maxLength={150} style={{ backgroundColor: C.card }} />
+          <Field label="Book name" value={wish} onChangeText={(v) => { setWish(v); setSearching(true); }} maxLength={150} autoCorrect={false} style={{ backgroundColor: C.card }} />
+          {searching && <BookSuggest query={wish} onPick={(b) => { setWish(b.title); setAuthor(b.author); setSearching(false); }} />}
           <Field label="Author (if you know)" value={author} onChangeText={setAuthor} maxLength={100} style={{ backgroundColor: C.card }} />
           <Button icon="paper-plane" title="Send request" disabled={busy || !wish.trim()} onPress={async () => {
             if (await act(() => library.suggest({ title: wish.trim(), author: author.trim() }), 'Request sent')) { setWish(''); setAuthor(''); }
@@ -179,7 +182,7 @@ export default function StudentLibrary() {
         return (
           <Sheet title={picked.title} onClose={() => setPicked(null)}>
             <View style={{ alignItems: 'center', gap: 8 }}>
-              <Cover title={picked.title} width={110} />
+              <Cover title={picked.title} url={picked.cover_url} width={110} />
               <T c={C.mute}>{picked.author}</T>
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 <Tag text={picked.free ? `${picked.free} available` : 'All out'} color={picked.free ? C.good : C.bad} />

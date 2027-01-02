@@ -47,7 +47,7 @@ The server enforces every rule. Library fines are recorded in the library and ar
 The app signs in with Supabase Auth and sends everything else to the Rust API in `server/`.
 
 1. Create a Supabase project (pick the region nearest your school).
-2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql`, `0003_classes.sql`, `0004_attendance.sql`, `0005_teaching.sql`, `0006_cameras.sql`, `0007_teacher_panel.sql`, `0008_homework_auto.sql`, `0009_finance.sql`, `0010_finance_role.sql` and `0011_bus.sql`, `0012_homework_files.sql`, `0013_report_cards.sql`, `0014_face_match.sql`, `0015_attendance_window.sql`, `0016_inventory.sql`, `0017_admin.sql`, `0017_library_role.sql`, then `0018_library.sql`, in the SQL editor (run `0017_library_role.sql` by itself first).
+2. Run `supabase/migrations/0001_init.sql`, then `0002_photo_push.sql`, `0003_classes.sql`, `0004_attendance.sql`, `0005_teaching.sql`, `0006_cameras.sql`, `0007_teacher_panel.sql`, `0008_homework_auto.sql`, `0009_finance.sql`, `0010_finance_role.sql` and `0011_bus.sql`, `0012_homework_files.sql`, `0013_report_cards.sql`, `0014_face_match.sql`, `0015_attendance_window.sql`, `0016_inventory.sql`, `0017_admin.sql`, `0017_library_role.sql`, then `0018_library.sql` and `0019_library_covers.sql`, in the SQL editor (run `0017_library_role.sql` by itself first).
 3. Add a user under Authentication, then give it a school profile:
 
        insert into profiles (id, role, name, cls, roll, adm)

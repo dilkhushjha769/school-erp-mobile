@@ -1,6 +1,7 @@
 // Library data. Live: the school server, which enforces every rule. Demo: a small library kept in memory.
 import { api, live } from '../api';
 import { dayIso } from './dates';
+import { matches } from './bookSearch';
 import { today } from '../staff';
 
 const day = (offset = 0) => { const d = today(); d.setDate(d.getDate() + offset); return dayIso(d); };
@@ -21,7 +22,7 @@ const copies = [];
 let serial = 0;
 const addCopies = (book_id, count) => { for (let i = 0; i < count; i++) copies.push({ id: id('c'), book_id, code: `L${String(++serial).padStart(5, '0')}`, status: 'available' }); };
 const addBook = ({ copies: count = 1, ...b }) => {
-  const book = { author: '', isbn: '', publisher: '', shelf: '', price: 0, ...b, category: b.category || 'General', id: id('b') };
+  const book = { author: '', isbn: '', publisher: '', shelf: '', price: 0, cover_url: '', ...b, category: b.category || 'General', id: id('b') };
   books.push(book); addCopies(book.id, Math.max(1, count));
   return book;
 };
@@ -57,7 +58,7 @@ const row = (l) => {
   const p = find(people, l.member_id);
   const late = Math.max(0, between(l.due_on, l.returned_on ?? day()));
   const fine = l.returned_on ? l.fine : late > settings.grace_days ? Math.min(late * settings.fine_per_day, settings.max_fine) : 0;
-  return { ...l, book_id: b.id, title: b.title, author: b.author, code: c.code, name: p.name, cls: p.cls, fine, late };
+  return { ...l, book_id: b.id, title: b.title, author: b.author, cover_url: b.cover_url, code: c.code, name: p.name, cls: p.cls, fine, late };
 };
 const open = (member) => loans.filter((l) => !l.returned_on && (!member || l.member_id === member));
 const dues = (member) => loans.filter((l) => l.fine_status === 'due' && (!member || l.member_id === member)).reduce((a, l) => a + l.fine, 0);
@@ -65,12 +66,12 @@ const shown = (b) => ({ ...b, copies: copies.filter((c) => c.book_id === b.id &&
 const has = (text, q) => text.toLowerCase().includes((q ?? '').trim().toLowerCase());
 const catalogue = ({ q = '', category = '', page = 0 }) => {
   const hit = books.filter((b) => !b.archived && (!category || b.category === category)
-    && (has(`${b.title} ${b.author} ${b.isbn} ${b.shelf}`, q) || copies.some((c) => c.book_id === b.id && c.code.toLowerCase() === q.trim().toLowerCase())))
+    && (matches(`${b.title} ${b.author} ${b.isbn} ${b.shelf}`, q) || copies.some((c) => c.book_id === b.id && c.code.toLowerCase() === q.trim().toLowerCase())))
     .sort((a, b) => a.title.localeCompare(b.title));
   return { total: hit.length, rows: hit.slice(page * 30, page * 30 + 30).map(shown) };
 };
 const categories = () => [...new Set(books.filter((b) => !b.archived).map((b) => b.category))].sort();
-const holdRow = (h) => ({ ...h, title: find(books, h.book_id).title, name: find(people, h.member_id).name, cls: find(people, h.member_id).cls,
+const holdRow = (h) => ({ ...h, title: find(books, h.book_id).title, cover_url: find(books, h.book_id).cover_url, name: find(people, h.member_id).name, cls: find(people, h.member_id).cls,
   place: holds.filter((o) => o.book_id === h.book_id && o.status === 'waiting' && o.n < h.n).length + 1 });
 const active = () => holds.filter((h) => h.status === 'waiting' || h.status === 'ready');
 const cancel = (key) => { const h = find(holds, key); h.status = 'cancelled'; promote(h.book_id); };
@@ -91,7 +92,7 @@ const demo = {
       issued: open().length, overdue: open().filter((l) => l.due_on < day()).length, fines: dues(),
       collected: loans.filter((l) => l.fine_status === 'paid').reduce((a, l) => a + l.fine, 0),
     },
-    popular: books.map((b) => ({ title: b.title, times: loans.filter((l) => find(copies, l.copy_id).book_id === b.id).length }))
+    popular: books.map((b) => ({ title: b.title, cover_url: b.cover_url, times: loans.filter((l) => find(copies, l.copy_id).book_id === b.id).length }))
       .filter((b) => b.times).sort((a, b) => b.times - a.times).slice(0, 5),
     categories: categories(), classes: ['Class 7 A', 'Class 8 B'],
     holds: active().map(holdRow),

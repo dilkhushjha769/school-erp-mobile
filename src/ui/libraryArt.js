@@ -1,6 +1,6 @@
 // Illustrations for the library, drawn in code: shaded icons, book covers, a living bookshelf and small motions.
 import { useEffect, useState } from 'react';
-import { Animated, Platform, Pressable, View } from 'react-native';
+import { Animated, Platform, Pressable, View, Image } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 import { T } from './kit';
 import { C } from './theme';
@@ -60,7 +60,8 @@ const COVERS = [['#4356E0', '#26348F'], ['#1AA579', '#0D6647'], ['#D64D8A', '#8F
 const pick = (text, list) => list[[...String(text)].reduce((a, c) => a + c.charCodeAt(0), 0) % list.length];
 
 // A cover made from the title, so each book is known by its colour and shape.
-export function Cover({ title, width = 52 }) {
+export function Cover({ title, url, width = 52 }) {
+  const [broken, setBroken] = useState(null);
   const [main, dark] = pick(title, COVERS);
   const motif = pick(`${title}!`, [
     <Circle key="a" cx="33" cy="52" r="12" fill="#fff" opacity="0.3" />,
@@ -79,6 +80,10 @@ export function Cover({ title, width = 52 }) {
         <Rect x="18" y="22" width="20" height="4" rx="2" fill="#fff" opacity="0.7" />
         {motif}
       </Svg>
+      {!!url && broken !== url && (
+        <Image source={{ uri: url }} onError={() => setBroken(url)} resizeMode="cover"
+          style={{ position: 'absolute', top: 0, left: 0, width: width * 0.94, height: width * 1.27, borderRadius: width * 0.1 }} />
+      )}
     </View>
   );
 }

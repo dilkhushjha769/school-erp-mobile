@@ -8,6 +8,8 @@ import { Sheet } from './financeSheets';
 import { Field, Search, Tag, Small, Loan, Choice, useSettled } from './libraryKit';
 import { labelsPdf } from './libraryReport';
 import { library } from './libraryData';
+import BookSuggest from './BookSuggest';
+import { matches } from './bookSearch';
 import { ask, say } from './pick';
 import { C } from './theme';
 
@@ -22,15 +24,36 @@ function useFetch(job, stamp) {
   return { data, error, load };
 }
 
-export function BookSheet({ book, categories, onClose, act, busy }) {
-  const [f, setF] = useState(() => ({ title: '', author: '', isbn: '', category: '', publisher: '', shelf: '', price: '', copies: '1', ...book, ...(book && { price: String(book.price) }) }));
+export function BookSheet({ book, wish, categories, onClose, act, busy }) {
+  const [f, setF] = useState(() => ({ title: '', author: '', isbn: '', category: '', publisher: '', shelf: '', price: '', copies: '1', cover_url: '', ...(wish && { title: wish.title, author: wish.author ?? '' }), ...book, ...(book && { price: String(book.price) }) }));
   const put = (key) => (v) => setF((o) => ({ ...o, [key]: v }));
+  const [searching, setSearching] = useState(!!wish); // suggestions show only while the title is being typed
+  const [listed, setListed] = useState(null); // the same book, if the library already has it
+  // A picked book replaces the details of any earlier pick; shelf and copies stay as typed.
+  const pick = async (b) => {
+    setSearching(false); setListed(null);
+    setF((o) => ({ ...o, title: b.title, author: b.author, publisher: b.publisher, isbn: b.isbn, cover_url: b.cover_url,
+      category: b.category || o.category, price: b.price ? String(b.price) : '' }));
+    if (book) return;
+    const found = await library.books({ q: b.title, category: '', page: 0 }).catch(() => null);
+    setListed(found?.rows.find((x) => x.title.toLowerCase() === b.title.toLowerCase() && matches(x.author, b.author.split(',')[0])) ?? null);
+  };
   const save = async () => {
-    if (await act(() => library.saveBook({ ...f, id: book?.id, price: Number(f.price) || 0, copies: Number(f.copies) || 1 }))) onClose();
+    if (!await act(() => library.saveBook({ ...f, id: book?.id, price: Number(f.price) || 0, copies: Number(f.copies) || 1 }))) return;
+    if (wish) await act(() => library.answer(wish.id, 'bought'));
+    onClose();
   };
   return (
     <Sheet title={book ? 'Edit book' : 'Add book'} onClose={onClose}>
-      <Field label="Title" value={f.title} onChangeText={put('title')} maxLength={150} />
+      <Field label="Title (type to search)" value={f.title} onChangeText={(v) => { put('title')(v); setSearching(true); setListed(null); }} maxLength={150} autoCorrect={false} />
+      {searching && <BookSuggest query={f.title} onPick={pick} />}
+      {!!f.cover_url && (
+        <View style={{ alignItems: 'center', gap: 6 }}>
+          <Cover title={f.title} url={f.cover_url} width={80} />
+          <Small title="Remove picture" color={C.mute} onPress={() => put('cover_url')('')} />
+        </View>
+      )}
+      {listed && <T s={12} c={C.warn}>Already in the library. To add more, open the book and use Add copies.</T>}
       <Field label="Author" value={f.author} onChangeText={put('author')} maxLength={100} />
       <Field label="Category (Stories, Science…)" value={f.category} onChangeText={put('category')} maxLength={40} />
       {categories.length > 0 && <Chips items={categories} value={f.category} onChange={put('category')} />}
@@ -82,7 +105,7 @@ export function IssueSheet({ member, book, onClose, act, busy }) {
       {who && what ? (
         <>
           <View style={{ alignItems: 'center', gap: 8 }}>
-            <View style={[st.row, { gap: 16 }]}><Face name={who.name} size={56} /><LibIcon name="issue" size={40} /><Cover title={what.title} width={56} /></View>
+            <View style={[st.row, { gap: 16 }]}><Face name={who.name} size={56} /><LibIcon name="issue" size={40} /><Cover title={what.title} url={what.cover_url} width={56} /></View>
             <T w="m" style={{ textAlign: 'center' }}>{what.title}</T>
           </View>
           {!book && <Soft title="Change book" onPress={() => setWhat(null)} />}
@@ -101,7 +124,7 @@ export function IssueSheet({ member, book, onClose, act, busy }) {
           <Loading data={data} error={error} onRetry={load} />
           {rows.map((r) => (
             <Card key={r.id} style={[st.row, { backgroundColor: C.bg, padding: 12 }]} onPress={() => { if (who) setWhat(r); else setWho(r); setQ(''); }}>
-              {who ? <Cover title={r.title} width={34} /> : <Face name={r.name} size={38} />}
+              {who ? <Cover title={r.title} url={r.cover_url} width={34} /> : <Face name={r.name} size={38} />}
               <View style={{ flex: 1 }}>
                 <T s={14} w="m">{who ? r.title : r.name}</T>
                 <T s={12} c={C.mute}>{who ? r.author : [r.cls || r.role, r.adm].filter(Boolean).join(' · ')}</T>
@@ -125,7 +148,7 @@ export function BookDetail({ book, onClose, act, stamp, open }) {
   return (
     <Sheet title={book.title} onClose={onClose}>
       <View style={{ alignItems: 'center', gap: 6 }}>
-        <Cover title={book.title} width={92} />
+        <Cover title={book.title} url={book.cover_url} width={92} />
         <T s={13} c={C.mute}>{book.author}</T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 }}>
           <Tag text={book.category} />

@@ -94,12 +94,12 @@ pub async fn overview(State(app): State<App>, user: User) -> Result<Json<Value>>
           'overdue', (select count(*) from lib_loans, day where returned_on is null and due_on < today),
           'fines', (select coalesce(sum(fine), 0) from lib_loans where fine_status = 'due'),
           'collected', (select coalesce(sum(fine), 0) from lib_loans, day where fine_status = 'paid' and returned_on >= date_trunc('month', today))),
-        'popular', coalesce((select json_agg(p) from (select b.title, count(*) as times from lib_loans l
+        'popular', coalesce((select json_agg(p) from (select b.title, b.cover_url, count(*) as times from lib_loans l
             join lib_copies c on c.id = l.copy_id join lib_books b on b.id = c.book_id, day
             where l.issued_on > today - 90 group by b.id order by count(*) desc, b.title limit 5) p), '[]'),
         'categories', coalesce((select json_agg(x.category order by x.category) from (select distinct category from lib_books where not archived) x), '[]'),
         'classes', coalesce((select json_agg(x.cls order by x.cls) from (select distinct cls from profiles where role = 'student' and cls <> '') x), '[]'),
-        'holds', coalesce((select json_agg(h) from (select h.id, h.book_id, h.member_id, h.status, h.ready_until, b.title, p.name, p.cls
+        'holds', coalesce((select json_agg(h) from (select h.id, h.book_id, h.member_id, h.status, h.ready_until, b.title, b.cover_url, p.name, p.cls
             from lib_holds h join lib_books b on b.id = h.book_id join profiles p on p.id = h.member_id
             where h.status in ('waiting', 'ready') order by h.status, h.created_at limit 200) h), '[]'),
         'suggestions', coalesce((select json_agg(s) from (select s.id, s.title, s.author, s.status, p.name, p.cls
@@ -117,11 +117,12 @@ pub struct Search { #[serde(default)] q: String, #[serde(default)] category: Str
 async fn catalogue(app: &App, s: &Search) -> Result<Value> {
     let sql = r#"with hit as (
           select * from lib_books where not archived and ($2 = '' or category = $2)
-            and ($1 = '' or strpos(lower(title || ' ' || author || ' ' || isbn || ' ' || shelf), lower($1)) > 0
+            and (not exists(select 1 from unnest(regexp_split_to_array(lower($1), '\s+')) word
+                   where strpos(lower(title || ' ' || author || ' ' || isbn || ' ' || shelf), word) = 0)
                  or exists(select 1 from lib_copies c where c.book_id = lib_books.id and lower(c.code) = lower($1)))),
         page as (select * from hit order by lower(title), id limit $3 offset $4)
       select json_build_object('total', (select count(*) from hit), 'rows', coalesce((select json_agg(x order by lower(x.title), x.id) from (
-          select b.id, b.title, b.author, b.isbn, b.category, b.publisher, b.shelf, b.price,
+          select b.id, b.title, b.author, b.isbn, b.category, b.publisher, b.shelf, b.price, b.cover_url,
             (select count(*) from lib_copies where book_id = b.id and status <> 'withdrawn') as copies,
             greatest(0, (select count(*) from lib_copies where book_id = b.id and status = 'available')
               - (select count(*) from lib_holds where book_id = b.id and status = 'ready')) as free
@@ -148,6 +149,14 @@ pub async fn book(State(app): State<App>, user: User, Path(id): Path<Uuid>) -> R
 pub struct Book {
     id: Option<Uuid>, title: String, #[serde(default)] author: String, #[serde(default)] isbn: String, #[serde(default)] category: String,
     #[serde(default)] publisher: String, #[serde(default)] shelf: String, #[serde(default)] price: i32, #[serde(default)] copies: i32,
+    #[serde(default)] cover_url: String,
+}
+
+/// Pictures load on every reader's phone, so only links to the two book services are kept.
+fn cover(url: &str) -> Result<String> {
+    let url = text(url, 500, "The picture link is too long")?;
+    const FROM: [&str; 2] = ["https://books.google.com/", "https://covers.openlibrary.org/"];
+    if url.is_empty() || FROM.iter().any(|f| url.starts_with(f)) { Ok(url) } else { Err(ApiError::bad("That picture link is not allowed")) }
 }
 
 async fn write_book(db: &mut PgConnection, b: &Book) -> Result<(Uuid, String)> {
@@ -156,13 +165,13 @@ async fn write_book(db: &mut PgConnection, b: &Book) -> Result<(Uuid, String)> {
     let category = if category.is_empty() { "General".into() } else { category };
     let isbn: String = b.isbn.chars().filter(|c| !matches!(c, '-' | ' ')).collect();
     let sql = if b.id.is_some() {
-        "update lib_books set title = $1, author = $2, isbn = $3, category = $4, publisher = $5, shelf = $6, price = $7 where id = $8 and not archived returning id"
+        "update lib_books set title = $1, author = $2, isbn = $3, category = $4, publisher = $5, shelf = $6, price = $7, cover_url = $9 where id = $8 and not archived returning id"
     } else {
-        "insert into lib_books (title, author, isbn, category, publisher, shelf, price) select $1, $2, $3, $4, $5, $6, $7 where $8::uuid is null returning id"
+        "insert into lib_books (title, author, isbn, category, publisher, shelf, price, cover_url) select $1, $2, $3, $4, $5, $6, $7, $9 where $8::uuid is null returning id"
     };
     let id: Option<Uuid> = sqlx::query_scalar(sql).bind(&title).bind(text(&b.author, 100, "Author is too long")?)
         .bind(text(&isbn, 20, "ISBN is too long")?).bind(category).bind(text(&b.publisher, 100, "Publisher is too long")?)
-        .bind(text(&b.shelf, 30, "Shelf is too long")?).bind(range(b.price, 0, 100_000)?).bind(b.id)
+        .bind(text(&b.shelf, 30, "Shelf is too long")?).bind(range(b.price, 0, 100_000)?).bind(b.id).bind(cover(&b.cover_url)?)
         .fetch_optional(db).await
         .map_err(|e| if e.as_database_error().is_some_and(|d| d.is_unique_violation()) { ApiError::bad("A book with this ISBN is already listed") } else { e.into() })?;
     Ok((id.ok_or(ApiError::missing())?, title))
@@ -270,7 +279,7 @@ pub async fn members(State(app): State<App>, user: User, Query(s): Query<Search>
 /// Loans with the fine so far, for the desk and for a member's own page.
 fn loan_list(filter: &str, limit: i64) -> String {
     format!(r#"select coalesce(json_agg(x), '[]') from (
-        select l.id, l.member_id, b.id as book_id, b.title, b.author, c.code, p.name, p.cls, l.issued_on, l.due_on, l.returned_on, l.renewals,
+        select l.id, l.member_id, b.id as book_id, b.title, b.author, b.cover_url, c.code, p.name, p.cls, l.issued_on, l.due_on, l.returned_on, l.renewals,
           l.fine_status, l.note,
           case when l.returned_on is not null then l.fine
                when d.today - l.due_on > s.grace_days then least((d.today - l.due_on) * s.fine_per_day, s.max_fine) else 0 end as fine,
@@ -636,7 +645,7 @@ pub async fn mine(State(app): State<App>, user: User, Query(s): Query<Search>) -
         'settings', {SETTINGS},
         'blocked', (select reason from lib_blocks where member_id = $1),
         'categories', coalesce((select json_agg(x.category order by x.category) from (select distinct category from lib_books where not archived) x), '[]'),
-        'holds', coalesce((select json_agg(h) from (select h.id, h.book_id, h.status, h.ready_until, b.title,
+        'holds', coalesce((select json_agg(h) from (select h.id, h.book_id, h.status, h.ready_until, b.title, b.cover_url,
               (select count(*) + 1 from lib_holds o where o.book_id = h.book_id and o.status = 'waiting' and o.created_at < h.created_at) as place
             from lib_holds h join lib_books b on b.id = h.book_id where h.member_id = $1 and h.status in ('waiting', 'ready') order by h.created_at) h), '[]'),
         'suggestions', coalesce((select json_agg(g) from (select id, title, author, status from lib_suggestions
@@ -706,6 +715,13 @@ pub async fn suggest(State(app): State<App>, user: User, Json(s): Json<Suggest>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn covers() {
+        assert!(cover("").is_ok());
+        assert!(cover("https://books.google.com/books/content?id=1").is_ok());
+        assert!(cover("https://books.google.com.evil.test/a.jpg").is_err());
+    }
 
     #[test]
     fn fines() {

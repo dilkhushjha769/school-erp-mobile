@@ -58,7 +58,7 @@ export function DueRing({ loan: l, today, size = 54 }) {
 export const Loan = ({ loan: l, who, today, children }) => (
   <Card style={{ padding: 12, gap: 10 }}>
     <View style={[st.row, { gap: 12 }]}>
-      <Cover title={l.title} width={46} />
+      <Cover title={l.title} url={l.cover_url} width={46} />
       <View style={{ flex: 1, gap: 4 }}>
         <T s={14} w="m" numberOfLines={2}>{l.title}</T>
         {who && <T s={12} c={C.mute} numberOfLines={1}>{[l.name, l.cls].filter(Boolean).join(' · ')}</T>}
