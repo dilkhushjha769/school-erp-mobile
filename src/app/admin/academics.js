@@ -1,7 +1,7 @@
 // The exams and substitutes panel, with its own bottom bar.
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, T, st } from '../../ui/kit';
 import { C } from '../../ui/theme';
@@ -16,7 +16,8 @@ import { school } from '../../examData';
 const TABS = [['cover', 'Substitutes', 'swap-horizontal'], ['sheet', 'Datesheet', 'calendar'], ['seats', 'Seating', 'grid']];
 
 export default function Academics() {
-  const [tab, setTab] = useState('cover');
+  const asked = useLocalSearchParams().tab;
+  const [tab, setTab] = useState(TABS.some(([k]) => k === asked) ? asked : 'cover');
   const [done, setDone] = useState(false);
   const { data, error, busy, load, run } = useLoad(school.exams);
 

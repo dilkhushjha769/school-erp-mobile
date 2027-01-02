@@ -1,5 +1,5 @@
 // Bus routes: the bus, the driver and who rides. Students are put on a route from their own page.
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, T, Button, st } from '../../ui/kit';
@@ -8,14 +8,18 @@ import { Loading, Soft, useLoad } from '../../ui/teacher';
 import { Add, Field } from '../../ui/adminKit';
 import { Scene } from '../../ui/adminArt';
 import { ask } from '../../ui/pick';
+import StopsField from '../../ui/StopsField';
 import { office } from '../../adminData';
 
-const FIELDS = [['name', 'Route name', 'Route 7'], ['bus_no', 'Bus number', 'PB 10 AB 1234'], ['driver', 'Driver', ''], ['driver_phone', 'Driver phone', ''], ['pickup', 'First pickup', '07:15'], ['stops', 'Stops', 'Model Town, Civil Lines']];
+const FIELDS = [['name', 'Route name', 'Route 7'], ['bus_no', 'Bus number', 'PB 10 AB 1234'], ['driver', 'Driver', ''], ['driver_phone', 'Driver phone', ''], ['pickup', 'First pickup', '07:15']];
 
 export default function Bus() {
   const job = useCallback(() => office.routes(), []);
   const { data, error, load, run, busy } = useLoad(job);
   const [form, setForm] = useState(null);
+  const school = useLoad(useCallback(() => office.school(), [])).data;
+  // Stops near the school are suggested first.
+  const near = useMemo(() => (school?.lat != null ? { lat: school.lat, lng: school.lng } : null), [school]);
 
   const save = async () => {
     const { riders, away, ...route } = form;
@@ -32,8 +36,9 @@ export default function Bus() {
         <Card style={{ gap: 10, backgroundColor: C.soft }}>
           {FIELDS.map(([key, label, hint]) => (
             <Field key={key} label={label} placeholder={hint} value={form[key]} onChangeText={(v) => setForm({ ...form, [key]: v })}
-              keyboardType={key === 'driver_phone' ? 'phone-pad' : 'default'} maxLength={key === 'stops' ? 300 : key === 'name' ? 40 : 60} />
+              keyboardType={key === 'driver_phone' ? 'phone-pad' : 'default'} maxLength={key === 'name' ? 40 : 60} />
           ))}
+          <StopsField value={form.stops ?? ''} near={near} onChange={(stops) => setForm((f) => ({ ...f, stops }))} />
           <Button icon="checkmark" title="Save" disabled={!form.name.trim() || busy} onPress={save} />
           <View style={st.row}>
             <Soft title="Cancel" onPress={() => setForm(null)} style={{ flex: 1, backgroundColor: C.card }} />

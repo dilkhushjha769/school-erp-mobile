@@ -1,5 +1,5 @@
 // The school's own details and its period timings.
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { Screen, Card, T, Button, Chips, st } from '../../ui/kit';
@@ -7,6 +7,7 @@ import { C } from '../../ui/theme';
 import { Loading, useLoad } from '../../ui/teacher';
 import { Field } from '../../ui/adminKit';
 import SchoolArt from '../../ui/schoolArt';
+import SchoolPlace from '../../ui/SchoolPlace';
 import ClockPicker, { niceTime } from '../../ui/ClockPicker';
 import { say } from '../../ui/pick';
 import { office } from '../../adminData';
@@ -30,6 +31,10 @@ export default function School() {
   const [busy, setBusy] = useState(false);
   if (data && !form) setForm(Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v ?? '')])));
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
+  const lat = form?.lat ? Number(form.lat) : null;
+  const lng = form?.lng ? Number(form.lng) : null;
+  const at = useMemo(() => (lat !== null && lng !== null ? { lat, lng } : null), [lat, lng]);
+  const place = useCallback((spot, address) => setForm((f) => ({ ...f, lat: String(spot.lat), lng: String(spot.lng), ...(address ? { address } : null) })), []);
 
   const timing = form && Object.fromEntries(NUMBERS.map(([k]) => [k, Number(form[k])]));
   const valid = form && form.name.trim() && NUMBERS.every(([k, , min, max]) => form[k] !== '' && timing[k] >= min && timing[k] <= max);
@@ -38,7 +43,7 @@ export default function School() {
   const save = async () => {
     setBusy(true);
     try {
-      await office.saveSchool({ ...form, ...timing });
+      await office.saveSchool({ ...form, ...timing, lat, lng });
       celebrate('School saved', form.name);
       if (router.canGoBack()) router.back();
       else router.replace('/admin');
@@ -55,6 +60,7 @@ export default function School() {
           {FIELDS.map(([key, label, max = 200, keyboardType]) => (
             <Field key={key} label={label} value={form[key]} onChangeText={set(key)} maxLength={max} keyboardType={keyboardType} autoCapitalize={keyboardType === 'email-address' || key === 'website' ? 'none' : 'sentences'} />
           ))}
+          <SchoolPlace at={at} address={form.address} onChange={place} />
           <T s={12} c={C.mute}>Board</T>
           <Chips items={BOARDS} value={form.board} onChange={set('board')} />
           <T s={17} w="b">School timings</T>

@@ -75,6 +75,16 @@ const SCENES = {
   seats: [Seats, '#DFF4EC', 'A fair seat for everyone'],
 };
 
+// The same picture, small and still, for a link to that tab.
+export const Mini = ({ name }) => {
+  const [Art, tint] = SCENES[name];
+  return (
+    <View style={{ width: 104, height: 64, borderRadius: 14, backgroundColor: tint, padding: 4 }}>
+      <Svg width="100%" height="100%" viewBox="0 0 320 136" aria-hidden><Art /></Svg>
+    </View>
+  );
+};
+
 export default function Scene({ name }) {
   const [Art, tint, line] = SCENES[name];
   const reduce = useReduceMotion();

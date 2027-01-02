@@ -41,7 +41,7 @@ export function bell({ day_start, period_mins, periods, lunch_after, lunch_mins 
 // ---------- demo ----------
 
 let school = {
-  name: 'EduFlow Public School', address: 'Model Town, Ludhiana, Punjab', phone: '0161 400 0000', email: 'office@school.edu', website: '',
+  name: 'EduFlow Public School', address: 'Model Town, Ludhiana, Punjab', lat: null, lng: null, phone: '0161 400 0000', email: 'office@school.edu', website: '',
   principal: 'Dr. Meera Sharma', board: 'CBSE', affiliation_no: '', udise: '', session: '2026-27',
   day_start: '08:00', period_mins: 40, periods: 8, lunch_after: 4, lunch_mins: 30,
 };

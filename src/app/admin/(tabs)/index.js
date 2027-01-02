@@ -14,6 +14,7 @@ import Ring from '../../../ui/Ring';
 import { office } from '../../../adminData';
 import { GRADES, gradeOf } from '../../../academics';
 import { useStore } from '../../../store';
+import { Mini } from '../../../ui/examScenes';
 
 const COLORS = ['#3546D0', '#13875F', '#C23A78', '#B86E00', '#0E7C99', '#7A45C4'];
 
@@ -103,17 +104,19 @@ export default function AdminHome() {
         ))}
       </View>
 
-      {data && (
-        <Card style={[st.row, { backgroundColor: C.ink, gap: 14 }]} onPress={() => router.push('/admin/academics')}>
-          <AdminIcon name="exams" />
+      {data && [
+        ['cover', 'Teacher on leave?', 'Find a substitute teacher for the free class'],
+        ['sheet', 'Exams coming?', 'Add exam dates and make the seating plan'],
+      ].map(([tab, title, note]) => (
+        <Card key={tab} style={[st.row, { gap: 12, padding: 12 }]} onPress={() => router.push({ pathname: '/admin/academics', params: { tab } })}>
+          <Mini name={tab} />
           <View style={{ flex: 1 }}>
-            <T s={16} w="b" c="#fff">Exams and substitutes</T>
-            <T s={12} c="#C5CAE8">Seating, datesheet, free lectures</T>
+            <T s={15} w="b">{title}</T>
+            <T s={12} c={C.mute}>{note}</T>
           </View>
-          <Ionicons name="arrow-forward-circle" size={30} color={C.bus} />
+          <Ionicons name="chevron-forward" size={20} color={C.primary} />
         </Card>
-      )}
-
+      ))}
       {strength.length > 0 && (
         <>
           <Section title="Class strength" action="Manage" onAction={() => router.push('/admin/classes')} />

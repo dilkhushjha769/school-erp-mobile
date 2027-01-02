@@ -45,6 +45,12 @@
       ],
       "expo-secure-store",
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow location to place your school on the map."
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "cameraPermission": "Allow camera to take your profile photo and photos of school documents.",

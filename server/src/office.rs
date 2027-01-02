@@ -23,12 +23,16 @@ pub struct School {
     name: String, address: String, phone: String, email: String, website: String, principal: String,
     board: String, affiliation_no: String, udise: String, session: String,
     day_start: String, period_mins: i16, periods: i16, lunch_after: i16, lunch_mins: i16,
+    #[serde(default)]
+    lat: Option<f64>,
+    #[serde(default)]
+    lng: Option<f64>,
 }
 
 /// Anyone signed in may read it. The payment ID is not part of it.
 pub async fn school(State(app): State<App>, _user: User) -> Result<Json<Value>> {
     let sql = r#"select row_to_json(s) from (select name, address, phone, email, website, principal, board, affiliation_no, udise, session,
-        to_char(day_start, 'HH24:MI') as day_start, period_mins, periods, lunch_after, lunch_mins from school_settings limit 1) s"#;
+        to_char(day_start, 'HH24:MI') as day_start, period_mins, periods, lunch_after, lunch_mins, lat, lng from school_settings limit 1) s"#;
     Ok(Json(sqlx::query_scalar(sql).fetch_one(&app.db).await?))
 }
 
@@ -45,11 +49,16 @@ pub async fn save_school(State(app): State<App>, user: User, Json(mut s): Json<S
         || !(0..=12).contains(&s.lunch_after) || !(0..=90).contains(&s.lunch_mins) {
         return Err(ApiError::bad("Check the period timings"));
     }
+    if s.lat.is_some() != s.lng.is_some()
+        || s.lat.is_some_and(|v| !(-90.0..=90.0).contains(&v)) || s.lng.is_some_and(|v| !(-180.0..=180.0).contains(&v)) {
+        return Err(ApiError::bad("That location is not on the map"));
+    }
     sqlx::query("update school_settings set name=$1, address=$2, phone=$3, email=$4, website=$5, principal=$6, board=$7,
-            affiliation_no=$8, udise=$9, session=$10, day_start=$11, period_mins=$12, periods=$13, lunch_after=$14, lunch_mins=$15")
+            affiliation_no=$8, udise=$9, session=$10, day_start=$11, period_mins=$12, periods=$13, lunch_after=$14, lunch_mins=$15,
+            lat=coalesce($16, lat), lng=coalesce($17, lng)")
         .bind(&s.name).bind(&s.address).bind(&s.phone).bind(&s.email).bind(&s.website).bind(&s.principal).bind(&s.board)
         .bind(&s.affiliation_no).bind(&s.udise).bind(&s.session).bind(start)
-        .bind(s.period_mins).bind(s.periods).bind(s.lunch_after).bind(s.lunch_mins).execute(&app.db).await?;
+        .bind(s.period_mins).bind(s.periods).bind(s.lunch_after).bind(s.lunch_mins).bind(s.lat).bind(s.lng).execute(&app.db).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
