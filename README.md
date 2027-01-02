@@ -35,7 +35,7 @@ A user with `role = 'finance'` sees only Finance. An `admin` opens **Finance** f
 Payments are recorded, not processed: the app shows the school's UPI code for fees and opens a UPI app for salaries, then the admin confirms the money moved.
 
 ## Library
-A user with `role = 'librarian'` sees only the library panel. An `admin` opens **Library** from the home screen. Students use **My library**.
+A user with `role = 'librarian'` sees only the library panel. An `admin` opens **Library** from the office home screen. Students use **My library**.
 
     insert into profiles (id, role, name) values ('USER-UUID', 'librarian', 'Librarian name');
 
