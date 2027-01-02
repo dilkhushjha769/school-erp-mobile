@@ -8,7 +8,7 @@ import { Card, T, Button, Chips, st } from './kit';
 import { C } from './theme';
 import { Soft, niceDay } from './teacher';
 import { Appear } from './motion';
-import { ExamHall, Working, SeatMap, Legend, classColors, short } from './examArt';
+import { Working, SeatMap, Legend, classColors, short } from './examArt';
 import { planPdf } from './examPdf';
 import AddPapers from './datesheet';
 import Sheet from './sheet';
@@ -53,7 +53,7 @@ export function DatesheetTab({ data, busy, run }) {
           </Card>
         </Appear>
       ))}
-      {!dates.length && <View style={s.center}><ExamHall /><T c={C.mute}>No papers yet</T></View>}
+      {!dates.length && <View style={s.center}><T c={C.mute}>No papers yet</T></View>}
       {adding && (
         <Sheet title="Add papers" onClose={() => setAdding(false)}>
           <AddPapers classes={data.classes} busy={busy} run={run} onDone={() => setAdding(false)} />
@@ -154,7 +154,7 @@ export function SeatingTab({ data, busy, run, onApproved }) {
           </Card>
         </Appear>
       ))}
-      {!data.days.length && !working && <View style={s.center}><ExamHall /><T c={C.mute}>{dates.length ? 'Ready to generate' : 'Add the datesheet first'}</T></View>}
+      {!data.days.length && !working && <View style={s.center}><T c={C.mute}>{dates.length ? 'Ready to generate' : 'Add the datesheet first'}</T></View>}
       {view && <RoomView plan={view.plan} onClose={() => setView(null)} />}
     </>
   );

@@ -9,6 +9,7 @@ import { Loading, useLoad } from '../../ui/teacher';
 import { Success } from '../../ui/motion';
 import TabIcon from '../../ui/TabIcon';
 import CoverTab from '../../ui/coverTab';
+import Scene from '../../ui/examScenes';
 import { DatesheetTab, SeatingTab } from '../../ui/examTabs';
 import { school } from '../../examData';
 
@@ -39,6 +40,7 @@ export default function Academics() {
           </Pressable>
           <T s={23} w="b">{TABS.find(([k]) => k === tab)[1]}</T>
         </View>
+        <Scene name={tab} />
         {tab === 'cover' ? <CoverTab /> : (
           <>
             <Loading data={data} error={error} onRetry={load} />
