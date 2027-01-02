@@ -88,7 +88,7 @@ export const BookTile = ({ book: b }) => (
 export const Facts = ({ book: b }) => (
   <View style={s.facts}>
     {[['Author', b.author], ['Category', b.category], ['Publisher', b.publisher], ['ISBN', b.isbn], ['Price', b.price > 0 && `₹${b.price}`],
-      ['Shelf', b.shelf], ['Available', `${b.free} of ${b.copies}`], ['Times borrowed', b.times > 0 && b.times]].filter(([, v]) => v).map(([label, value]) => (
+      ['Shelf', b.shelf], ['Available', b.copies != null && `${b.free} of ${b.copies}`], ['Times borrowed', b.times > 0 && b.times]].filter(([, v]) => v).map(([label, value]) => (
       <View key={label} style={{ flexDirection: 'row', gap: 12 }}>
         <T s={13} c={C.mute} style={{ width: 100 }}>{label}</T>
         <T s={13} w="m" style={{ flex: 1 }}>{value}</T>

@@ -89,19 +89,21 @@ export default function StudentLibrary() {
               <Button icon="search" title="Find a book" onPress={() => setTab('Search')} />
             </>
           )}
-          {data.holds.length > 0 && <Section title="Reserved" />}
+          {data.holds.length > 0 && <Section title={`Reserved ${data.holds.length} of ${data.settings.max_student}`} />}
           {data.holds.map((h) => (
             <Card key={h.id} style={[st.row, { padding: 12 }]}>
-              <Cover title={h.title} url={h.cover_url} width={42} />
-              <View style={{ flex: 1, gap: 4 }}>
-                <T s={14} w="m" numberOfLines={1}>{h.title}</T>
-                <View style={{ alignSelf: 'flex-start' }}>
-                  <Tag text={h.status === 'ready' ? `Collect by ${niceDay(h.ready_until)}` : `Number ${h.place} in line`} color={h.status === 'ready' ? C.good : C.warn} />
+              <Pressable accessibilityRole="button" accessibilityLabel={`Details of ${h.title}`} onPress={() => setPicked({ ...h, id: h.book_id })} style={[st.row, { flex: 1, gap: 12 }]}>
+                <Cover title={h.title} url={h.cover_url} width={42} />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <T s={14} w="m" numberOfLines={2}>{h.title}</T>
+                  <View style={{ alignSelf: 'flex-start' }}>
+                    <Tag text={h.status === 'ready' ? `Collect by ${niceDay(h.ready_until)}` : `Number ${h.place} in line`} color={h.status === 'ready' ? C.good : C.warn} />
+                  </View>
                 </View>
-              </View>
+              </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={`Cancel ${h.title}`} hitSlop={10}
                 onPress={async () => { if (await ask('Cancel reservation?', h.title, 'Cancel it')) act(() => library.myCancel(h.id)); }}>
-                <Ionicons name="close-circle" size={28} color={C.line} />
+                <Ionicons name="close-circle" size={28} color={C.mute} />
               </Pressable>
             </Card>
           ))}
@@ -181,7 +183,9 @@ export default function StudentLibrary() {
               <Cover title={picked.title} url={picked.cover_url} width={110} />
             </View>
             <Facts book={picked} />
-            {mine ? <Button title={mine} icon="checkmark" disabled /> : !data.blocked && (
+            {mine ? <Button title={mine} icon="checkmark" disabled /> : data.holds.length >= data.settings.max_student ? (
+              <Button title={`You can reserve only ${data.settings.max_student} books`} icon="lock-closed" disabled />
+            ) : !data.blocked && (
               <Button title="Reserve" icon="bookmark" disabled={busy} onPress={async () => { if (await act(() => library.reserve(picked.id), 'Reserved')) setPicked(null); }} />
             )}
           </Sheet>

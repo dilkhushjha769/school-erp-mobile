@@ -170,7 +170,7 @@ const demo = {
   mine: async (s) => ({
     settings: { ...settings }, blocked: blocks.me ?? null, categories: categories(),
     loans: loans.filter((l) => l.member_id === 'me').map(row),
-    holds: active().filter((h) => h.member_id === 'me').map(holdRow),
+    holds: active().filter((h) => h.member_id === 'me').map((h) => ({ ...shown(find(books, h.book_id)), ...holdRow(h) })),
     suggestions: suggestions.filter((x) => x.member_id === 'me'),
     resources: resources.filter((r) => !r.cls || r.cls === 'Class 8 B'),
     books: catalogue(s),

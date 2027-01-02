@@ -646,7 +646,10 @@ pub async fn mine(State(app): State<App>, user: User, Query(s): Query<Search>) -
         'settings', {SETTINGS},
         'blocked', (select reason from lib_blocks where member_id = $1),
         'categories', coalesce((select json_agg(x.category order by x.category) from (select distinct category from lib_books where not archived) x), '[]'),
-        'holds', coalesce((select json_agg(h) from (select h.id, h.book_id, h.status, h.ready_until, b.title, b.cover_url,
+        'holds', coalesce((select json_agg(h) from (select h.id, h.book_id, h.status, h.ready_until, b.title, b.cover_url, b.author, b.category, b.publisher, b.isbn, b.price, b.shelf,
+              (select count(*) from lib_copies where book_id = b.id and status <> 'withdrawn') as copies,
+              greatest(0, (select count(*) from lib_copies where book_id = b.id and status = 'available')
+                - (select count(*) from lib_holds where book_id = b.id and status = 'ready')) as free,
               (select count(*) + 1 from lib_holds o where o.book_id = h.book_id and o.status = 'waiting' and o.created_at < h.created_at) as place
             from lib_holds h join lib_books b on b.id = h.book_id where h.member_id = $1 and h.status in ('waiting', 'ready') order by h.created_at) h), '[]'),
         'suggestions', coalesce((select json_agg(g) from (select id, title, author, status from lib_suggestions
